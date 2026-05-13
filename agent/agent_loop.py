@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from tools.apdl_generator import generate_apdl
 from tools.mapdl_executor import MAPDLRunner
 from tools.result_parser import extract_results
+from tools.visualizer import save_stress_plot, save_displacement_plot
 from agent.llm_client import LLMClient
 from agent.prompts import SYSTEM_PROMPT
 
@@ -80,6 +81,40 @@ TOOLS_SCHEMA = [
                 "required": []
             }
         }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_stress_plot",
+            "description": (
+                "生成最近一次仿真的 von Mises 应力云图 PNG 文件。"
+                "前提:必须先调用过 run_simulation 完成求解。"
+                "返回保存的文件路径,用户可以在 outputs 目录查看。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
+    },
+    
+    # ⭐ 新增:位移云图工具
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_displacement_plot",
+            "description": (
+                "生成最近一次仿真的位移云图 PNG 文件。"
+                "前提:必须先调用过 run_simulation 完成求解。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
     }
 ]
 
@@ -136,11 +171,26 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
     }
 
 
-# 工具名到执行函数的映射
+
+
+# ⭐ 新增:生成应力云图
+def execute_generate_stress_plot(args: dict, runner: MAPDLRunner) -> dict:
+    """生成最近一次仿真的应力云图"""
+    return save_stress_plot(runner.get_mapdl())
+
+
+# ⭐ 新增:生成位移云图
+def execute_generate_displacement_plot(args: dict, runner: MAPDLRunner) -> dict:
+    """生成最近一次仿真的位移云图"""
+    return save_displacement_plot(runner.get_mapdl())
+
+
+# 更新 dispatcher,加两个条目
 TOOL_DISPATCHER = {
     "run_simulation": execute_run_simulation,
+    "generate_stress_plot": execute_generate_stress_plot,           # ⭐ 新增
+    "generate_displacement_plot": execute_generate_displacement_plot,  # ⭐ 新增
 }
-
 class SimulationAgent:
     """仿真 Agent,用 LLM 驱动工具完成任务"""
     
