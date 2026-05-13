@@ -1,0 +1,45 @@
+! ====================================================================
+! 含孔平板拉伸 - 参数化模板
+! 占位符: {plate_w} {plate_h} {plate_t} {hole_r} {hole_x} {hole_y}
+!         {e_mod} {nu} {load_pres} {mesh_size}
+! ====================================================================
+
+/PREP7
+
+! 单元
+ET,1,PLANE183
+KEYOPT,1,3,3
+
+! 实常数
+R,1,{plate_t}
+
+! 材料
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+
+! 几何
+RECTNG,0,{plate_w},0,{plate_h}
+CYL4,{hole_x},{hole_y},{hole_r}
+ASBA,1,2
+
+! 网格
+ESIZE,{mesh_size}
+AMESH,ALL
+
+! 边界条件
+LSEL,S,LOC,X,0
+DL,ALL,,ALL
+
+LSEL,S,LOC,X,{plate_w}
+SFL,ALL,PRES,{load_pres}
+
+ALLSEL,ALL
+FINISH
+
+/SOL
+ANTYPE,STATIC
+SOLVE
+FINISH
+
+/POST1
+SET,LAST

@@ -1,0 +1,136 @@
+/BATCH  
+! /COM,ANSYS RELEASE 2022 R1           BUILD 22.1      UP20211129       08:21:58  
+!*  
+/NOPR   
+KEYW,PR_SET,1   
+KEYW,PR_STRUC,1 
+KEYW,PR_THERM,0 
+KEYW,PR_FLUID,0 
+KEYW,PR_ELMAG,0 
+KEYW,MAGNOD,0   
+KEYW,MAGEDG,0   
+KEYW,MAGHFE,0   
+KEYW,MAGELC,0   
+KEYW,PR_MULTI,0 
+/GO 
+!*  
+! /COM,   
+! /COM,Preferences for GUI filtering have been set to display:
+! /COM,  Structural   
+!*  
+! /REPLOT,RESIZE  
+/PREP7  
+!*  
+ET,1,PLANE183   
+!*  
+! /REPLOT,RESIZE  
+!*  
+KEYOPT,1,1,0
+KEYOPT,1,3,3
+KEYOPT,1,6,0
+!*  
+!*  
+R,1,0.005,  
+!*  
+!*  
+MPTEMP,,,,,,,,  
+MPTEMP,1,0  
+MPDATA,EX,1,,2.1e11 
+MPDATA,PRXY,1,,0.3  
+RECTNG,0,0.1,0,0.06,
+CYL4,0.05,0.03,0.005
+FLST,2,2,5,ORDE,2   
+FITEM,2,1   
+FITEM,2,-2  
+FLST,3,2,5,ORDE,2   
+FITEM,3,1   
+FITEM,3,-2  
+ASBA,P51X,P51X  
+! APLOT   
+! /DIST, 1 ,0.924021,1
+! /REP,FAST   
+! /DIST, 1 ,1.082226,1
+! /REP,FAST   
+! /DIST, 1 ,0.924021,1
+! /REP,FAST   
+! /DIST, 1 ,1.082226,1
+! /REP,FAST   
+! alist, all  
+ASBA,       1,       1  
+! alist, all  
+ASBA,       1,       2  
+! alist, all  
+! SAVE, plate_baseline,db,  
+ESIZE,0.003,0,  
+MSHKEY,0
+CM,_Y,AREA  
+ASEL, , , ,       3 
+CM,_Y1,AREA 
+CHKMSH,'AREA'   
+CMSEL,S,_Y  
+!*  
+AMESH,_Y1   
+!*  
+CMDELE,_Y   
+CMDELE,_Y1  
+CMDELE,_Y2  
+!*  
+! NLIST,ALL, , , ,NODE,NODE,NODE  
+! elist,all,,,0,0 
+! SAVE, plate_baseline,db,  
+! SAVE, plate_baseline,db,  
+! /DIST, 1 ,0.924021,1
+! /REP,FAST   
+! /DIST, 1 ,0.924021,1
+! /REP,FAST   
+! /DIST, 1 ,1.082226,1
+! /REP,FAST   
+! /DIST, 1 ,0.924021,1
+! /REP,FAST   
+! /DIST, 1 ,0.924021,1
+! /REP,FAST   
+! /DIST, 1 ,1.082226,1
+! /REP,FAST   
+! /DIST, 1 ,1.082226,1
+! /REP,FAST   
+! LPLOT   
+! /PNUM,KP,0  
+! /PNUM,LINE,1
+! /PNUM,AREA,0
+! /PNUM,VOLU,0
+! /PNUM,NODE,0
+! /PNUM,TABN,0
+! /PNUM,SVAL,0
+! /NUMBER,0   
+!*  
+! /PNUM,ELEM,0
+! /REPLOT 
+!*  
+FLST,2,1,4,ORDE,1   
+FITEM,2,4   
+!*  
+/GO 
+DL,P51X, ,ALL,  
+FLST,2,1,4,ORDE,1   
+FITEM,2,2   
+/GO 
+!*  
+SFL,P51X,PRES,-1.667e7, 
+! /REPLOT 
+! SAVE, plate_baseline,db,  
+FINISH  
+/SOL
+!*  
+ANTYPE,0
+! /STATUS,SOLU
+SOLVE   
+FINISH  
+/POST1  
+SET,LIST,999
+SET,,, ,,, ,1   
+SET,,, ,,, ,1   
+SET,,, ,,, ,1   
+!*  
+! /EFACET,1   
+! PLNSOL, S,EQV, 0,1.0
+! LGWRITE,'plate_baseline','lgw','E:\ansys-agent-project\examples\',COMMENT 
