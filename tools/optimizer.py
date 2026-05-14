@@ -20,12 +20,24 @@ from typing import Dict, List, Any
 # 自由变量的默认扫描范围 (SI 单位)
 # 当 LLM 没指定 param_range 时使用这些保底范围
 # ============================================================
-DEFAULT_PARAM_RANGES = {
-    "hole_r":    (0.002,  0.015),   # 2 - 15 mm
-    "hole_x":    (0.015,  0.085),   # 15 - 85 mm (留出边界余量)
-    "hole_y":    (0.012,  0.048),   # 12 - 48 mm
-    "load_pres": (-3.0e7, -5.0e6),  # -30 ~ -5 MPa 等效压力
-}
+# DEFAULT_PARAM_RANGES = {
+#     "hole_r":    (0.002,  0.015),   # 2 - 15 mm
+#     "hole_x":    (0.015,  0.085),   # 15 - 85 mm (留出边界余量)
+#     "hole_y":    (0.012,  0.048),   # 12 - 48 mm
+#     "load_pres": (-3.0e7, -5.0e6),  # -30 ~ -5 MPa 等效压力
+# }
+# ⭐ Day 5: 不再写死参数范围, 改为从当前问题类型的模板动态获取
+def _get_param_ranges() -> dict:
+    """
+    从当前选中的问题类型, 取出它的可优化参数及范围。
+    含孔板 → hole_r/hole_x/...
+    L型支架 → arm_v_w/thickness/...
+    """
+    from agent.agent_loop import CURRENT_PROBLEM
+    from problems.registry import get_template_or_default
+
+    template = get_template_or_default(CURRENT_PROBLEM["type"])
+    return template.optimizable_params()
 
 # target_metric (LLM-friendly) → run_simulation 返回值 key 的映射
 _METRIC_KEY_MAP = {
@@ -65,16 +77,33 @@ def execute_iterate_optimize(args: dict, runner) -> dict:
     free_param       = args.get("free_param", "hole_r")
     max_iter         = int(args.get("max_iter", 6))
 
-    if free_param not in DEFAULT_PARAM_RANGES:
+    # if free_param not in DEFAULT_PARAM_RANGES:
+    #     return {
+    #         "status": "error",
+    #         "message": f"不支持的自由变量: {free_param}. 支持: {list(DEFAULT_PARAM_RANGES.keys())}",
+    #         "log": [],
+    #     }
+
+    # pr = args.get("param_range")
+    # if not pr or len(pr) != 2 or pr[0] >= pr[1]:
+    #     pr = list(DEFAULT_PARAM_RANGES[free_param])
+    # lower, upper = pr
+    # ⭐ Day 5: 动态获取当前问题类型的可优化参数
+    param_ranges = _get_param_ranges()
+
+    if free_param not in param_ranges:
         return {
             "status": "error",
-            "message": f"不支持的自由变量: {free_param}. 支持: {list(DEFAULT_PARAM_RANGES.keys())}",
+            "message": (
+                f"当前问题类型不支持优化参数 '{free_param}'。"
+                f"可优化参数: {list(param_ranges.keys())}"
+            ),
             "log": [],
         }
 
     pr = args.get("param_range")
     if not pr or len(pr) != 2 or pr[0] >= pr[1]:
-        pr = list(DEFAULT_PARAM_RANGES[free_param])
+        pr = list(param_ranges[free_param])
     lower, upper = pr
 
     sim_metric_key = _METRIC_KEY_MAP.get(target_metric, target_metric)

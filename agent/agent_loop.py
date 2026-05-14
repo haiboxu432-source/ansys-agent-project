@@ -149,12 +149,21 @@ TOOLS_SCHEMA = [
                         "enum": ["below", "above"],
                         "description": "below(默认)=希望指标小于阈值; above=大于阈值"
                     },
+                    # "free_param": {
+                    #     "type": "string",
+                    #     "enum": ["hole_r", "hole_x", "hole_y", "load_pres"],
+                    #     "description": (
+                    #         "自由变量: hole_r(孔半径,米); hole_x(孔X坐标,米); "
+                    #         "hole_y(孔Y坐标,米); load_pres(载荷压力,帕)"
+                    #     )
+                    # },
                     "free_param": {
                         "type": "string",
-                        "enum": ["hole_r", "hole_x", "hole_y", "load_pres"],
                         "description": (
-                            "自由变量: hole_r(孔半径,米); hole_x(孔X坐标,米); "
-                            "hole_y(孔Y坐标,米); load_pres(载荷压力,帕)"
+                            "要优化的自由变量名。不同问题类型的可选参数不同:"
+                            "含孔平板可选 hole_r(孔半径)/hole_x/hole_y(孔位置)/load_pres(载荷); "
+                            "L型支架可选 arm_v_w(竖直臂宽)/arm_h_w(水平臂高)/thickness(板厚)/load_pres(载荷)。"
+                            "根据当前问题类型选择合适的参数。"
                         )
                     },
                     "param_range": {
