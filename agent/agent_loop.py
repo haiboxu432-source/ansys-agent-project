@@ -17,7 +17,7 @@ from agent.llm_client import LLMClient
 from agent.prompts import SYSTEM_PROMPT
 from tools.optimizer import execute_iterate_optimize
 from tools.visualizer_3d import save_stress_3d_html
-
+from problems.registry import get_template_or_default
 
 # ====================================================================
 # 工具 Schema:告诉 LLM 有什么工具能用
@@ -218,12 +218,22 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
         共享的 MAPDL 实例(避免每次都重启 ANSYS)
     """
     # 合并 LLM 传来的参数和默认参数(LLM 没传的部分用默认值)
-    params = {**DEFAULT_PARAMS, **args}
+    # params = {**DEFAULT_PARAMS, **args}
     
-    # 1. 生成 APDL
-    apdl_script = generate_apdl("plate_with_hole", params)
+    # # 1. 生成 APDL
+    # apdl_script = generate_apdl("plate_with_hole", params)
     
-    # 2. 求解
+    # # 2. 求解
+    # run_result = runner.run_script(apdl_script)
+    problem_type = args.pop("problem_type", None)
+    template = get_template_or_default(problem_type)
+
+    # 用模板的默认参数 + 用户参数合并 (替代原来写死的 DEFAULT_PARAMS)
+    params = template.merge_params(args)
+
+    # 用模板生成 APDL (替代原来写死的 "plate_with_hole")
+    apdl_script = template.generate_apdl(params)
+
     run_result = runner.run_script(apdl_script)
     if run_result["status"] != "ok":
         return {"status": "error", "message": run_result["message"]}
