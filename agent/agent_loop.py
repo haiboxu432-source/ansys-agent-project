@@ -291,7 +291,7 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
             "y": round(results["max_stress_location"]["y"] * 1000, 2),
         },
         "n_nodes": run_result["n_nodes"],
-        "params_used": {k: params[k] for k in ["hole_x", "hole_y", "hole_r"]},
+        "params_used": params,
     }
 
 

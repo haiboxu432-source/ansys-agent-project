@@ -12,8 +12,7 @@ agent 通过这个注册表查询"有哪些问题类型可选"、"某类型怎�
 from typing import Dict, List, Optional
 from problems.base import ProblemTemplate
 from problems.plate_with_hole import PlateWithHole
-
-# 后续 Day 3-4 会加: from problems.l_bracket import LBracket
+from problems.l_bracket import LBracket   # ⭐ Day 3 新增
 
 
 # ============================================================
@@ -21,7 +20,7 @@ from problems.plate_with_hole import PlateWithHole
 # ============================================================
 _REGISTRY: Dict[str, ProblemTemplate] = {
     "plate_with_hole": PlateWithHole(),
-    # "l_bracket": LBracket(),   # ← Day 3-4 解开注释
+    "l_bracket": LBracket(),   # ⭐ Day 3 新增
 }
 
 # 默认问题类型 (用户没明确指定时用这个, 保持向后兼容)

@@ -1,0 +1,56 @@
+! ====================================================================
+! L 型支架 - 参数化模板 (2D 平面应力, 风格对齐 plate_with_hole)
+! 占位符: {arm_v_h} {arm_v_w} {arm_h_l} {arm_h_w} {thickness}
+!         {e_mod} {nu} {load_pres} {mesh_size}
+!
+! 几何示意 (L 形, 原点在左下角):
+!   竖直臂: 宽 arm_v_w, 高 arm_v_h
+!   水平臂: 长 arm_h_l, 高 arm_h_w
+!   固定端: 竖直臂顶部
+!   受力端: 水平臂右端
+! ====================================================================
+
+/PREP7
+
+! 单元 (与含孔板一致: PLANE183 平面应力 + 厚度)
+ET,1,PLANE183
+KEYOPT,1,3,3
+
+! 实常数 (板厚)
+R,1,{thickness}
+
+! 材料
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+
+! ----------- 几何: L 形 = 两个矩形相加 -----------
+! 矩形 1: 竖直臂 (左下角在原点)
+RECTNG,0,{arm_v_w},0,{arm_v_h}
+! 矩形 2: 水平臂 (左下角在原点, 与竖直臂底部对齐)
+RECTNG,0,{arm_h_l},0,{arm_h_w}
+! 布尔相加, 合成 L 形
+AADD,ALL
+
+! 网格
+ESIZE,{mesh_size}
+AMESH,ALL
+
+! ----------- 边界条件 -----------
+! 固定: 竖直臂顶部 (Y = arm_v_h 的边)
+LSEL,S,LOC,Y,{arm_v_h}
+DL,ALL,,ALL
+
+! 受力: 水平臂右端 (X = arm_h_l 的边)
+LSEL,S,LOC,X,{arm_h_l}
+SFL,ALL,PRES,{load_pres}
+
+ALLSEL,ALL
+FINISH
+
+/SOL
+ANTYPE,STATIC
+SOLVE
+FINISH
+
+/POST1
+SET,LAST
