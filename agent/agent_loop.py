@@ -17,8 +17,10 @@ from agent.llm_client import LLMClient
 from agent.prompts import SYSTEM_PROMPT
 from tools.optimizer import execute_iterate_optimize
 from tools.visualizer_3d import save_stress_3d_html
-from problems.registry import get_template_or_default
+from problems.registry import get_template_or_default, list_templates
 
+
+CURRENT_PROBLEM = {"type": "plate_with_hole"}
 # ====================================================================
 # 工具 Schema:告诉 LLM 有什么工具能用
 # ====================================================================
@@ -189,6 +191,29 @@ TOOLS_SCHEMA = [
                 "required": []
             }
         }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "select_problem_type",
+            "description": (
+                "选择要仿真的工程问题类型。当用户描述的对象明显不是'含孔平板'时调用,"
+                "比如用户提到'L型支架'、'阶梯轴'、'其他零件'等。"
+                "如果用户只是说'板'、'平板'、'带孔的板',不需要调用这个工具(默认就是含孔平板)。"
+                "调用前可以先查看有哪些可用的问题类型。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "problem_type": {
+                        "type": "string",
+                        "description": "问题类型的名称, 必须是已注册的类型之一"
+                    }
+                },
+                "required": ["problem_type"]
+            }
+        }
     }
 ]
 
@@ -225,7 +250,8 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
     
     # # 2. 求解
     # run_result = runner.run_script(apdl_script)
-    problem_type = args.pop("problem_type", None)
+    # problem_type = args.pop("problem_type", None)
+    problem_type = args.pop("problem_type", None) or CURRENT_PROBLEM["type"]
     template = get_template_or_default(problem_type)
 
     # 用模板的默认参数 + 用户参数合并 (替代原来写死的 DEFAULT_PARAMS)
@@ -286,7 +312,28 @@ def execute_generate_stress_3d_plot(args: dict, runner: MAPDLRunner) -> dict:
     """生成最近一次仿真的 3D 交互式应力云图(HTML)"""
     return save_stress_3d_html(runner.get_mapdl())
 
+def execute_select_problem_type(args: dict, runner: MAPDLRunner) -> dict:
+    """切换当前问题类型"""
+    requested = args.get("problem_type", "")
+    available = [t["name"] for t in list_templates()]
 
+    if requested not in available:
+        return {
+            "status": "error",
+            "message": f"未知问题类型 '{requested}'。可用类型: {available}",
+            "available_types": list_templates(),
+        }
+
+    CURRENT_PROBLEM["type"] = requested
+    template = get_template_or_default(requested)
+    return {
+        "status": "ok",
+        "selected": requested,
+        "display_name": template.display_name,
+        "description": template.description,
+        "default_params": template.default_params(),
+        "message": f"已切换到问题类型: {template.display_name}",
+    }
 # 更新 dispatcher,加两个条目
 TOOL_DISPATCHER = {
     "run_simulation": execute_run_simulation,
@@ -294,6 +341,7 @@ TOOL_DISPATCHER = {
     "generate_displacement_plot": execute_generate_displacement_plot,  # ⭐ 新增
     "iterate_optimize": execute_iterate_optimize,
     "generate_stress_3d_plot": execute_generate_stress_3d_plot, 
+    "select_problem_type": execute_select_problem_type,
 }
 class SimulationAgent:
     """仿真 Agent,用 LLM 驱动工具完成任务"""

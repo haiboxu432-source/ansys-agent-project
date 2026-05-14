@@ -71,7 +71,26 @@ def resolve_path(p):
 # ============================================================
 st.title("🤖 ANSYS Mechanical Agent")
 st.caption("用自然语言驱动有限元仿真。输入需求,Agent 会自动建模、计算、出图。")
+# ⭐ Day 2: 显示当前问题类型 + 可用类型
+try:
+    from problems.registry import list_templates
+    from agent.agent_loop import CURRENT_PROBLEM
 
+    all_types = list_templates()
+    current = CURRENT_PROBLEM["type"]
+    current_display = next(
+        (t["display_name"] for t in all_types if t["name"] == current),
+        current,
+    )
+
+    cols = st.columns([1, 3])
+    with cols[0]:
+        st.metric("当前问题类型", current_display)
+    with cols[1]:
+        type_list = " · ".join(f"`{t['display_name']}`" for t in all_types)
+        st.caption(f"系统支持的问题类型:{type_list}")
+except Exception as e:
+    st.caption(f"(问题类型信息加载失败: {e})")
 st.divider()
 
 
