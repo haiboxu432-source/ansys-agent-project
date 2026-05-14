@@ -15,6 +15,8 @@ from tools.result_parser import extract_results
 from tools.visualizer import save_stress_plot, save_displacement_plot
 from agent.llm_client import LLMClient
 from agent.prompts import SYSTEM_PROMPT
+from tools.optimizer import execute_iterate_optimize
+from tools.visualizer_3d import save_stress_3d_html
 
 
 # ====================================================================
@@ -115,6 +117,78 @@ TOOLS_SCHEMA = [
                 "required": []
             }
         }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "iterate_optimize",
+            "description": (
+                "多轮迭代优化:当用户明确表达'优化'、'迭代'、'让某指标低于/高于某值'、"
+                "'调整xx让xx达到xx'、'找最佳参数'等意图时调用。"
+                "Agent 会通过二分搜索自动调用 run_simulation 多次,"
+                "找到使目标达标的参数值。系统会自动展示迭代收敛曲线。"
+                "注意:用户只是问'分析一下'或'看看结果'时不要用这个工具,直接 run_simulation 即可。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target_metric": {
+                        "type": "string",
+                        "enum": ["max_stress", "max_displacement"],
+                        "description": "要优化的指标: max_stress(最大应力,MPa) 或 max_displacement(最大位移,μm)"
+                    },
+                    "target_value": {
+                        "type": "number",
+                        "description": "目标阈值。例:'让应力低于 40 MPa' 则填 40"
+                    },
+                    "target_direction": {
+                        "type": "string",
+                        "enum": ["below", "above"],
+                        "description": "below(默认)=希望指标小于阈值; above=大于阈值"
+                    },
+                    "free_param": {
+                        "type": "string",
+                        "enum": ["hole_r", "hole_x", "hole_y", "load_pres"],
+                        "description": (
+                            "自由变量: hole_r(孔半径,米); hole_x(孔X坐标,米); "
+                            "hole_y(孔Y坐标,米); load_pres(载荷压力,帕)"
+                        )
+                    },
+                    "param_range": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "扫描范围 [lower, upper], SI 单位。可选, 不填用默认值"
+                    },
+                    "max_iter": {
+                        "type": "integer",
+                        "description": "最大迭代次数, 默认 6"
+                    }
+                },
+                "required": ["target_metric", "target_value", "free_param"]
+            }
+        }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_stress_3d_plot",
+            "description": (
+                "生成可在浏览器中旋转/缩放的 3D 交互式应力云图(HTML 格式)。"
+                "当用户说'3D 图'、'立体图'、'旋转看看'、'交互模型'、'3D 应力'等表达时调用。"
+                "前提:必须先调用过 run_simulation 完成求解。"
+                "注意:这个工具和 generate_stress_plot(生成静态 PNG)是不同的,"
+                "看到'3D'或'交互'相关词才用这个,否则用 generate_stress_plot。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
     }
 ]
 
@@ -156,6 +230,20 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
     
     # 3. 提取结果
     results = extract_results(runner.get_mapdl())
+
+    try:
+        from knowledge.case_db import CaseDB
+        CaseDB.instance().save_case(
+            params=params,
+            max_stress=results["max_von_mises_mpa"],
+            max_displacement=results["max_displacement_um"],
+            stress_location=(
+                f"({round(results['max_stress_location']['x'] * 1000, 1)}, "
+                f"{round(results['max_stress_location']['y'] * 1000, 1)}) mm"
+            ),
+        )
+    except Exception as e:
+        print(f"[案例库] 入库失败(不影响仿真): {e}")
     
     # 4. 返回 LLM 友好格式(只挑关键信息)
     return {
@@ -184,12 +272,18 @@ def execute_generate_displacement_plot(args: dict, runner: MAPDLRunner) -> dict:
     """生成最近一次仿真的位移云图"""
     return save_displacement_plot(runner.get_mapdl())
 
+def execute_generate_stress_3d_plot(args: dict, runner: MAPDLRunner) -> dict:
+    """生成最近一次仿真的 3D 交互式应力云图(HTML)"""
+    return save_stress_3d_html(runner.get_mapdl())
+
 
 # 更新 dispatcher,加两个条目
 TOOL_DISPATCHER = {
     "run_simulation": execute_run_simulation,
     "generate_stress_plot": execute_generate_stress_plot,           # ⭐ 新增
     "generate_displacement_plot": execute_generate_displacement_plot,  # ⭐ 新增
+    "iterate_optimize": execute_iterate_optimize,
+    "generate_stress_3d_plot": execute_generate_stress_3d_plot, 
 }
 class SimulationAgent:
     """仿真 Agent,用 LLM 驱动工具完成任务"""
