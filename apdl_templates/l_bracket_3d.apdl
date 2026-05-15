@@ -1,0 +1,75 @@
+! ====================================================================
+! L 型支架 - 真 3D 实体模型 (SOLID187 四面体自由网格版)
+! 占位符: {arm_v_h} {arm_v_w} {arm_h_l} {arm_h_w} {depth}
+!         {e_mod} {nu} {load_pres} {mesh_size}
+!
+! 几何示意 (L 形, 沿 Z 方向有真实厚度 depth):
+!   竖直臂: 宽 arm_v_w, 高 arm_v_h, 深 depth
+!   水平臂: 长 arm_h_l, 高 arm_h_w, 深 depth
+!   固定端: 竖直臂顶面 (Y = arm_v_h)
+!   受力端: 水平臂右端面 (X = arm_h_l)
+!
+! 修改说明:
+!   - 原模板使用 SOLID185 + MSHKEY,0 + VMESH,ALL
+!   - 这会让 MAPDL 尝试自由六面体网格, 容易报错:
+!       Cannot free mesh with hexahedral elements.
+!   - 本版本改为 SOLID187 + MSHAPE,1,3D + MSHKEY,0
+!   - SOLID187 是三维二次四面体单元, 更适合复杂实体的自由网格
+! ====================================================================
+
+/PREP7
+
+! ----------- 单元与材料 -----------
+! SOLID187: 10 节点三维四面体结构实体单元, 适合自由网格
+ET,1,SOLID187
+
+! 材料参数
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+
+! ----------- 几何: L 形 = 两个长方体相加 -----------
+! 长方体 1: 竖直臂
+! BLOCK,X1,X2,Y1,Y2,Z1,Z2
+BLOCK,0,{arm_v_w},0,{arm_v_h},0,{depth}
+
+! 长方体 2: 水平臂, 与竖直臂底部对齐
+BLOCK,0,{arm_h_l},0,{arm_h_w},0,{depth}
+
+! 布尔相加, 合成一个 L 形实体
+VADD,ALL
+ALLSEL,ALL
+
+! 清理编号, 减少布尔运算后的编号混乱
+NUMMRG,ALL
+NUMCMP,ALL
+ALLSEL,ALL
+
+! ----------- 网格: 四面体自由网格 -----------
+ESIZE,{mesh_size}
+MSHAPE,1,3D
+MSHKEY,0
+VMESH,ALL
+ALLSEL,ALL
+
+! ----------- 边界条件 -----------
+! 固定: 竖直臂顶面 (Y = arm_v_h 的面)
+ASEL,S,LOC,Y,{arm_v_h}
+DA,ALL,ALL
+ALLSEL,ALL
+
+! 受力: 水平臂右端面 (X = arm_h_l 的面)
+ASEL,S,LOC,X,{arm_h_l}
+SFA,ALL,,PRES,{load_pres}
+ALLSEL,ALL
+
+FINISH
+
+! ----------- 求解 -----------
+/SOL
+ANTYPE,STATIC
+SOLVE
+FINISH
+
+! ----------- 后处理准备 -----------
+/POST1
+SET,LAST
