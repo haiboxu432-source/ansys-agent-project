@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 from problems.base import ProblemTemplate
 from problems.plate_with_hole import PlateWithHole
 from problems.l_bracket import LBracket   # ⭐ Day 3 新增
+from problems.stacked_plates import StackedPlates   # ⭐ 阶段2新增
 
 
 # ============================================================
@@ -21,6 +22,7 @@ from problems.l_bracket import LBracket   # ⭐ Day 3 新增
 _REGISTRY: Dict[str, ProblemTemplate] = {
     "plate_with_hole": PlateWithHole(),
     "l_bracket": LBracket(),   # ⭐ Day 3 新增
+    "stacked_plates": StackedPlates(),   # ⭐ 阶段2新增
 }
 
 # 默认问题类型 (用户没明确指定时用这个, 保持向后兼容)
