@@ -1,0 +1,112 @@
+! ====================================================================
+! 堆叠双板装配 - v3 (0.5mm 间隙版, 视觉 + 物理 + 数值三方面都稳)
+! 
+! 几何 (单位: 米):
+!   下板: 100 × 60 × 5 mm,  位于 z=0     到 z=0.005
+!   上板: 100 × 60 × 5 mm,  位于 z=0.0055 到 z=0.0105
+!   间隙: z=0.005 到 z=0.0055, 即 0.5mm (视觉可见)
+! 
+! 边界:
+!   下板底面 z=0      全固定
+!   上板顶面 z=0.0105 受压力 -5 MPa (负=拉力方向)
+! 
+! 接触类型: bonded always (Augmented Lagrange)
+! ====================================================================
+
+/CLEAR
+/PREP7
+
+! ---------- 单元类型 ----------
+ET,1,SOLID185           ! 实体单元 (两块板都用)
+ET,2,TARGE170           ! 目标面单元 (下板顶面)
+ET,3,CONTA174           ! 接触面单元 (上板底面)
+
+! ---------- KEYOPT 设置 (bonded + Augmented Lagrange) ----------
+KEYOPT,3,12,5           ! bonded always
+KEYOPT,3,4,0            ! 接触检测在 Gauss 点
+KEYOPT,3,2,0            ! Augmented Lagrange (默认, 比 MPC 稳健)
+
+! ---------- 实常数 ----------
+R,3,,,1.0,0.1           ! FKN=1.0, FTOLN=0.1
+
+! ---------- 材料 (两块板都用结构钢) ----------
+MP,EX,1,2.1E11
+MP,PRXY,1,0.3
+
+! ---------- 几何: 两个独立长方体, 中间留 0.5mm 间隙 ----------
+! 下板: z = 0 ~ 0.005
+BLOCK,0,0.1,0,0.06,0,0.005
+
+! 上板: z = 0.0055 ~ 0.0105 (与下板间隔 0.5mm)
+BLOCK,0,0.1,0,0.06,0.0055,0.0105
+
+! 注意: 不能 VADD 或 VGLUE! 必须保持两个独立的体
+
+! ---------- 划分网格 ----------
+ESIZE,0.008             ! 网格 8mm
+TYPE,1
+MAT,1
+MSHAPE,1,3D             ! 四面体
+MSHKEY,0                ! 自由网格
+
+VSEL,S,VOLU,,1
+VMESH,ALL
+
+VSEL,S,VOLU,,2
+VMESH,ALL
+ALLSEL,ALL
+
+! ---------- 创建接触对 (按体筛, 避免自接触) ----------
+
+! TARGE170: 下板顶面 (z=0.005)
+VSEL,S,VOLU,,1                   ! 只选下板
+ESLV,S                            ! 选下板的所有单元
+NSLE,S                            ! 选这些单元的所有节点
+NSEL,R,LOC,Z,0.0049,0.0051        ! 筛出 z≈0.005 的(下板顶面)
+ESLN,S,0                          ! 选这些节点对应的单元
+ESEL,R,TYPE,,1                    ! 限制为 SOLID185
+
+TYPE,2                            ! 切到 TARGE170
+REAL,3
+ESURF                             ! 在外表面贴目标面单元
+ALLSEL,ALL
+
+! CONTA174: 上板底面 (z=0.0055)
+VSEL,S,VOLU,,2                   ! 只选上板
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,0.0054,0.0056        ! 筛出 z≈0.0055 的(上板底面)
+ESLN,S,0
+ESEL,R,TYPE,,1                    ! 限制为 SOLID185
+
+TYPE,3                            ! 切到 CONTA174
+REAL,3
+ESURF
+ALLSEL,ALL
+
+! ---------- 边界条件 ----------
+! 下板底面 z=0 全固定
+NSEL,S,LOC,Z,0
+D,ALL,ALL,0
+ALLSEL,ALL
+
+! 上板顶面 z=0.0105 受拉力
+ASEL,S,LOC,Z,0.0105
+SFA,ALL,,PRES,-5E6                ! -5 MPa, 负号=拉力
+ALLSEL,ALL
+
+FINISH
+
+! ---------- 求解 ----------
+/SOL
+ANTYPE,STATIC
+NLGEOM,OFF              ! 小变形
+NSUBST,10,20,5          ! 10 个子步, 最多 20, 最少 5
+AUTOTS,ON               ! 自动时间步
+CNVTOL,F,,0.01,2        ! 力收敛容差 1%
+CNCHECK,DETAIL          ! 求解前打印接触诊断
+SOLVE
+FINISH
+
+/POST1
+SET,LAST
