@@ -1,9 +1,8 @@
 """
 3D 交互式应力可视化
 
-v2 - 阶段3 装配体适配:
-  剔除 TARGE170/CONTA174 接触单元, 只用 SOLID 单元的网格,
-  避免节点数与应力数据数不一致导致渲染失败。
+v3 - 阶段3 hotfix:
+  加入 PLANE183, 修复含孔板 3D 可视化回归。
 """
 from pathlib import Path
 from datetime import datetime
@@ -13,11 +12,15 @@ OUTPUT_DIR = ROOT / "outputs" / "3d"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _get_solid_grid(mapdl):
-    """⭐ 阶段3新增: 只取实体单元的网格 (剔除接触单元)"""
+def _get_visualizable_grid(mapdl):
+    """只取可视化结构单元的网格 (排除 TARGE170/CONTA174)。
+    
+    支持: PLANE183, SOLID185, SOLID186, SOLID187
+    """
     mapdl.run("/PREP7")
     mapdl.allsel("ALL")
-    mapdl.esel("S", "ENAME", "", 185)
+    mapdl.esel("S", "ENAME", "", 183)   # ⭐ 含孔板 PLANE183
+    mapdl.esel("A", "ENAME", "", 185)
     mapdl.esel("A", "ENAME", "", 186)
     mapdl.esel("A", "ENAME", "", 187)
     mapdl.nsle("S")
@@ -37,13 +40,11 @@ def save_stress_3d_html(mapdl) -> dict:
     out_path = OUTPUT_DIR / f"stress_3d_{timestamp}.html"
 
     try:
-        # ⭐ 阶段3: 取"只含实体单元"的网格 (装配体安全)
-        mesh = _get_solid_grid(mapdl)
+        mesh = _get_visualizable_grid(mapdl)
 
         if mesh.n_points == 0:
             return {"status": "error", "message": "网格为空, 请先 run_simulation"}
 
-        # 进 POST1 取应力
         try:
             mapdl.post1()
         except Exception:
@@ -54,7 +55,7 @@ def save_stress_3d_html(mapdl) -> dict:
             return {
                 "status": "error",
                 "message": (
-                    f"应力数据点数({len(stress)})与实体网格节点数({mesh.n_points})不一致。"
+                    f"应力数据点数({len(stress)})与可视化网格节点数({mesh.n_points})不一致。"
                     "请检查问题模板的单元构成。"
                 ),
             }
