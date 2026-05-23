@@ -84,6 +84,8 @@ class BoltedPlates(ProblemTemplate):
         "shear_pres":       (1.0e6,   2.0e7),      # 剪切 1-20 MPa
         "plate_t":          (0.005,   0.02),       # 板厚 5-20mm
         "bolt_r_shaft":     (0.003,   0.008),      # 杆半径 3-8mm (M6 到 M16 区间)
+         "bolt_r_head":      (0.005,   0.014),    # ⭐ 新增: 螺栓头半径 5-14mm (M8 到 M24 范围)
+         "bolt_h_head":      (0.004,   0.010),    # ⭐ 螺栓头厚度 4-10mm
     }
 
     def generate_apdl(self, params: Dict[str, Any]) -> str:
