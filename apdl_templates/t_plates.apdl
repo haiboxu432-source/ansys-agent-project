@@ -1,0 +1,109 @@
+! ====================================================================
+! 场景 3: T 形板组合 - 参数化模板 (frictional 接触) v3
+! v3 修复:
+!   1. TARGE170 铺满水平板整个顶面 (v2 的 X/Y 限制太窄, 网格漏选节点)
+!   2. 添加 STABILIZE 防止首步刚体运动
+!
+! 占位符:
+!   plate_h_l, plate_h_w, plate_h_t   (水平板尺寸)
+!   plate_v_l, plate_v_t, plate_v_h   (竖直板尺寸)
+!   e_mod, nu, mu                     (材料 + 摩擦系数)
+!   load_pres                         (顶面下压, 正数=压力)
+!   mesh_size                         (网格尺寸)
+! ====================================================================
+
+/CLEAR
+/PREP7
+
+! ---------- 单元类型 ----------
+ET,1,SOLID185
+ET,2,TARGE170
+ET,3,CONTA174
+
+! ---------- KEYOPT (frictional standard, Penalty 方法) ----------
+KEYOPT,3,12,0     ! 标准摩擦 (允许分离 + 摩擦滑移)
+KEYOPT,3,2,1      ! Penalty 方法
+KEYOPT,3,4,0      ! 接触点位置: Gauss 点
+
+! ---------- 实常数 ----------
+R,3,1.0,0.1       ! FKN=1.0, FTOLN=0.1
+
+! ---------- 材料 (含摩擦系数) ----------
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+MP,MU,1,{mu}      ! 摩擦系数
+
+! ---------- 几何 (两板直接接触, 无 gap) ----------
+BLOCK,0,{plate_h_l},0,{plate_h_w},0,{plate_h_t}
+BLOCK,({plate_h_l}-{plate_v_l})/2,({plate_h_l}+{plate_v_l})/2,({plate_h_w}-{plate_v_t})/2,({plate_h_w}+{plate_v_t})/2,{plate_h_t},{plate_h_t}+{plate_v_h}
+
+! ---------- 网格 ----------
+ESIZE,{mesh_size}
+TYPE,1
+MAT,1
+MSHAPE,1,3D
+MSHKEY,0
+
+VSEL,S,VOLU,,1
+VMESH,ALL
+VSEL,S,VOLU,,2
+VMESH,ALL
+ALLSEL,ALL
+
+! ---------- 接触对: TARGE170 在水平板整个顶面 (v3 关键修复: 不限制 X/Y) ----------
+VSEL,S,VOLU,,1
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,{plate_h_t}-0.0001,{plate_h_t}+0.0001
+ESLN,S,0
+ESEL,R,TYPE,,1
+
+TYPE,2
+REAL,3
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! ---------- 接触对: CONTA174 在竖直板底面 ----------
+VSEL,S,VOLU,,2
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,{plate_h_t}-0.0001,{plate_h_t}+0.0001
+ESLN,S,0
+ESEL,R,TYPE,,1
+
+TYPE,3
+REAL,3
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! ---------- 边界条件 ----------
+! 水平板底面固定
+NSEL,S,LOC,Z,0
+D,ALL,ALL,0
+ALLSEL,ALL
+
+! 竖直板顶面受压 (load_pres > 0 = 向下压)
+ASEL,S,LOC,Z,{plate_h_t}+{plate_v_h}
+SFA,ALL,,PRES,{load_pres}
+ALLSEL,ALL
+
+FINISH
+
+! ---------- 求解 (非线性 frictional + STABILIZE) ----------
+/SOL
+ANTYPE,STATIC
+NLGEOM,ON
+STABILIZE,CONSTANT,ENERGY,1.0E-4  ! v3 新增: 能量阻尼 0.01%, 防止首步刚体运动
+NSUBST,50,200,20
+AUTOTS,ON
+CNVTOL,F,,0.05,2
+NEQIT,50
+PRED,ON
+CNCHECK,DETAIL
+SOLVE
+FINISH
+
+/POST1
+SET,LAST

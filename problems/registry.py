@@ -14,7 +14,8 @@ from problems.base import ProblemTemplate
 from problems.plate_with_hole import PlateWithHole
 from problems.l_bracket import LBracket   # ⭐ Day 3 新增
 from problems.stacked_plates import StackedPlates   # ⭐ 阶段2新增
-
+from problems.t_plates import TPlates   # ⭐ 阶段4 新增 (frictional 接触)
+from problems.l_bracket_on_base import LBracketOnBase  # ⭐ 阶段4 新增 (frictional + 双 loadstep)
 
 # ============================================================
 # 注册表: 所有可用的问题模板
@@ -23,6 +24,8 @@ _REGISTRY: Dict[str, ProblemTemplate] = {
     "plate_with_hole": PlateWithHole(),
     "l_bracket": LBracket(),   # ⭐ Day 3 新增
     "stacked_plates": StackedPlates(),   # ⭐ 阶段2新增
+    "t_plates": TPlates(),   # ⭐ 阶段4 新增 (frictional 接触)
+    "l_bracket_on_base": LBracketOnBase(),         # ⭐ 阶段4 新增
 }
 
 # 默认问题类型 (用户没明确指定时用这个, 保持向后兼容)

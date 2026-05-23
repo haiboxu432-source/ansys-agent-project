@@ -1,0 +1,189 @@
+! ====================================================================
+! 场景 2: L 支架 + 底板 - 参数化模板 (frictional 接触 + 双 loadstep)
+!
+! 占位符:
+!   arm_v_h, arm_v_w           (L 支架竖直臂高/宽)
+!   arm_h_l, arm_h_w           (L 支架水平臂长/高)
+!   bracket_depth              (L 支架 Y 方向厚度)
+!   base_l, base_w, base_t     (底板长/宽/厚)
+!   e_mod, nu, mu              (材料 + 摩擦系数)
+!   clamp_pres                 (Loadstep 1: 预压载荷, 正数=向下压)
+!   load_pres                  (Loadstep 2: 水平推力, 正数=向 -X 推)
+!   mesh_size                  (网格尺寸)
+!
+! 几何 (X-Y-Z 坐标系):
+!   V1 底板: X=[0,base_l], Y=[0,base_w], Z=[0,base_t]
+!   V2 水平臂 (居中于底板顶面): X=[(base_l-arm_h_l)/2,(base_l+arm_h_l)/2],
+!             Y=[(base_w-bracket_depth)/2,(base_w+bracket_depth)/2],
+!             Z=[base_t, base_t+arm_h_w]
+!   V3 竖直臂 (在水平臂的 +X 端): X=[(base_l+arm_h_l)/2-arm_v_w,(base_l+arm_h_l)/2],
+!             Y=同 V2, Z=[base_t+arm_h_w, base_t+arm_h_w+arm_v_h]
+!
+! 接触对:
+!   Pair 3 (frictional): V1 顶面 / V2 底面, μ={mu}
+!   Pair 4 (bonded):     V2 顶面 / V3 底面  (L 支架内部 "焊缝")
+!
+! 载荷:
+!   Loadstep 1: 仅在 V2 顶面加预压 clamp_pres
+!   Loadstep 2: 保持预压 + 在 V3 的 +X 面加水平推力 load_pres
+! ====================================================================
+
+/CLEAR
+/PREP7
+
+! ---------- 单元类型 (4 种: 1 个 solid + 1 个 target + 2 个 contact) ----------
+ET,1,SOLID185
+ET,2,TARGE170
+ET,3,CONTA174     ! frictional contact (基板 - 水平臂)
+ET,4,CONTA174     ! bonded contact (水平臂 - 竖直臂, L 支架内部)
+
+! ---------- KEYOPT for ET 3: frictional ----------
+KEYOPT,3,12,0     ! 标准摩擦
+KEYOPT,3,2,1      ! Penalty 方法
+KEYOPT,3,4,0      ! Gauss 点
+
+! ---------- KEYOPT for ET 4: bonded always ----------
+KEYOPT,4,12,5     ! 始终绑定 (L 支架内部不许分离)
+KEYOPT,4,2,0      ! Augmented Lagrange (bonded 用这个稳)
+
+! ---------- 实常数 ----------
+R,3,1.0,0.1       ! frictional contact (REAL 3)
+R,4,1.0,0.1       ! bonded contact (REAL 4)
+
+! ---------- 材料 (含摩擦系数) ----------
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+MP,MU,1,{mu}
+
+! ---------- 几何 (3 个 BLOCK, 不 VADD/VGLUE) ----------
+! V1: 底板
+BLOCK,0,{base_l},0,{base_w},0,{base_t}
+
+! V2: L 支架水平臂 (居中于底板顶面)
+BLOCK,({base_l}-{arm_h_l})/2,({base_l}+{arm_h_l})/2,({base_w}-{bracket_depth})/2,({base_w}+{bracket_depth})/2,{base_t},{base_t}+{arm_h_w}
+
+! V3: L 支架竖直臂 (在水平臂的 +X 端, 与水平臂顶面紧贴)
+BLOCK,({base_l}+{arm_h_l})/2-{arm_v_w},({base_l}+{arm_h_l})/2,({base_w}-{bracket_depth})/2,({base_w}+{bracket_depth})/2,{base_t}+{arm_h_w},{base_t}+{arm_h_w}+{arm_v_h}
+
+! ---------- 网格 ----------
+ESIZE,{mesh_size}
+TYPE,1
+MAT,1
+MSHAPE,1,3D
+MSHKEY,0
+
+VSEL,S,VOLU,,1
+VMESH,ALL
+VSEL,S,VOLU,,2
+VMESH,ALL
+VSEL,S,VOLU,,3
+VMESH,ALL
+ALLSEL,ALL
+
+! ============= 接触对 3: frictional (基板顶 - 水平臂底) =============
+! TARGE170 在底板顶面 (铺满, 教训自 v2)
+VSEL,S,VOLU,,1
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,{base_t}-0.0001,{base_t}+0.0001
+ESLN,S,0
+ESEL,R,TYPE,,1
+
+TYPE,2
+REAL,3
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! CONTA174 在水平臂底面
+VSEL,S,VOLU,,2
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,{base_t}-0.0001,{base_t}+0.0001
+ESLN,S,0
+ESEL,R,TYPE,,1
+
+TYPE,3
+REAL,3
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! ============= 接触对 4: bonded (水平臂顶 - 竖直臂底, L 支架内部) =============
+! TARGE170 在水平臂顶面 (铺满, 多余的不会激活)
+VSEL,S,VOLU,,2
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,{base_t}+{arm_h_w}-0.0001,{base_t}+{arm_h_w}+0.0001
+ESLN,S,0
+ESEL,R,TYPE,,1
+
+TYPE,2
+REAL,4
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! CONTA174 在竖直臂底面 (注意 TYPE,4 使用 bonded ET)
+VSEL,S,VOLU,,3
+ESLV,S
+NSLE,S
+NSEL,R,LOC,Z,{base_t}+{arm_h_w}-0.0001,{base_t}+{arm_h_w}+0.0001
+ESLN,S,0
+ESEL,R,TYPE,,1
+
+TYPE,4
+REAL,4
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! ---------- 边界条件 ----------
+! 底板底面固定
+NSEL,S,LOC,Z,0
+D,ALL,ALL,0
+ALLSEL,ALL
+
+! Loadstep 1 载荷: 水平臂顶面下压 (覆盖整个 V2 顶面)
+VSEL,S,VOLU,,2
+ASLV,S
+ASEL,R,LOC,Z,{base_t}+{arm_h_w}-1e-5,{base_t}+{arm_h_w}+1e-5
+SFA,ALL,,PRES,{clamp_pres}    ! 正数=向下压
+ALLSEL,ALL
+
+FINISH
+
+! ====================================================================
+! 求解
+! ====================================================================
+/SOL
+ANTYPE,STATIC
+NLGEOM,ON
+STABILIZE,CONSTANT,ENERGY,1.0E-4
+AUTOTS,ON
+CNVTOL,F,,0.05,2
+NEQIT,50
+PRED,ON
+
+! ---------- Loadstep 1: 仅预压, 建立接触和法向力 ----------
+TIME,1.0
+NSUBST,20,100,10
+CNCHECK,DETAIL
+SOLVE
+
+! ---------- Loadstep 2: 加水平推力, 摩擦力被激活 ----------
+! 在 V3 (竖直臂) 的 +X 面加压力
+VSEL,S,VOLU,,3
+ASLV,S
+ASEL,R,LOC,X,({base_l}+{arm_h_l})/2-1e-5,({base_l}+{arm_h_l})/2+1e-5
+SFA,ALL,,PRES,{load_pres}     ! 正数=向 -X 方向推
+ALLSEL,ALL
+
+TIME,2.0
+NSUBST,30,200,15
+SOLVE
+
+FINISH
+
+/POST1
+SET,LAST
