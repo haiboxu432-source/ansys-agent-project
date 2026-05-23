@@ -1,0 +1,207 @@
+! ====================================================================
+! 场景 7: 螺栓预紧装配 v5 (等效力法 + 双 loadstep + 5 接触对)
+!
+! v5 修复:
+!   v4 注释中的特殊符号 (sup-2, pi, multiply, arrow) GBK 编码失败,
+!   导致 PyMAPDL 在 Windows 下 input_strings() 直接抛异常.
+!   v5 全部 ASCII 化数学符号: ^2, pi, *, =>
+!
+! 设计 (等效压力法, 不用 PRETS179):
+!   在螺栓头顶面施加向下压力 P = preload / (pi * bolt_r_head^2)
+!   物理等同于螺母拧紧产生的预紧力
+!   板间夹紧 + 摩擦防滑物理完全保留
+! ====================================================================
+
+/CLEAR
+/PREP7
+
+! ============= 单元类型 =============
+ET,1,SOLID185
+ET,2,TARGE170
+ET,3,CONTA174
+ET,4,CONTA174
+ET,5,CONTA174
+
+KEYOPT,3,12,0
+KEYOPT,3,2,1
+KEYOPT,3,4,0
+
+KEYOPT,4,12,5
+KEYOPT,4,2,0
+KEYOPT,5,12,5
+KEYOPT,5,2,0
+
+R,3,1.0,0.1
+R,4,1.0,0.1
+R,5,1.0,0.1
+
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+MP,MU,1,{mu}
+
+! ============= 几何 =============
+BLOCK,0,{plate_l},0,{plate_w},{plate_t},2*{plate_t}
+BLOCK,0,{plate_l},0,{plate_w},0,{plate_t}
+
+WPOFFS,{plate_l}/2,{plate_w}/2,0
+CYLIND,{bolt_r_head},0,2*{plate_t},2*{plate_t}+{bolt_h_head}
+CYLIND,{bolt_r_shaft},0,0,2*{plate_t}
+CYLIND,{bolt_r_head},0,-{bolt_h_head},0
+WPOFFS,-{plate_l}/2,-{plate_w}/2,0
+
+! ============= 网格 =============
+TYPE,1
+MAT,1
+MSHAPE,0,3D
+MSHKEY,1
+
+VSEL,S,VOLU,,1
+ESIZE,{mesh_size_plate}
+VSWEEP,ALL
+
+VSEL,S,VOLU,,2
+ESIZE,{mesh_size_plate}
+VSWEEP,ALL
+ALLSEL,ALL
+
+MSHAPE,1,3D
+MSHKEY,0
+ESIZE,{mesh_size_bolt}
+
+VSEL,S,VOLU,,3
+VMESH,ALL
+VSEL,S,VOLU,,4
+VMESH,ALL
+VSEL,S,VOLU,,5
+VMESH,ALL
+ALLSEL,ALL
+
+! ============= 接触对 3: frictional (上板底 / 下板顶) =============
+VSEL,S,VOLU,,2
+ASLV,S
+ASEL,R,LOC,Z,{plate_t}-0.0001,{plate_t}+0.0001
+NSLA,S,1
+ESLN,S,0
+ESEL,R,TYPE,,1
+TYPE,2
+REAL,3
+MAT,1
+ESURF
+ALLSEL,ALL
+
+VSEL,S,VOLU,,1
+ASLV,S
+ASEL,R,LOC,Z,{plate_t}-0.0001,{plate_t}+0.0001
+NSLA,S,1
+ESLN,S,0
+ESEL,R,TYPE,,1
+TYPE,3
+REAL,3
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! ============= 接触对 4: bonded (螺栓头底 / 上板顶) =============
+VSEL,S,VOLU,,1
+ASLV,S
+ASEL,R,LOC,Z,2*{plate_t}-0.0001,2*{plate_t}+0.0001
+NSLA,S,1
+ESLN,S,0
+ESEL,R,TYPE,,1
+TYPE,2
+REAL,4
+MAT,1
+ESURF
+ALLSEL,ALL
+
+VSEL,S,VOLU,,3
+ASLV,S
+ASEL,R,LOC,Z,2*{plate_t}-0.0001,2*{plate_t}+0.0001
+NSLA,S,1
+ESLN,S,0
+ESEL,R,TYPE,,1
+TYPE,4
+REAL,4
+MAT,1
+ESURF
+ALLSEL,ALL
+
+! ============= 接触对 5: bonded (螺栓尾顶 / 下板底) =============
+VSEL,S,VOLU,,5
+ASLV,S
+ASEL,R,LOC,Z,-0.0001,0.0001
+NSLA,S,1
+ESLN,S,0
+ESEL,R,TYPE,,1
+TYPE,2
+REAL,5
+MAT,1
+ESURF
+ALLSEL,ALL
+
+VSEL,S,VOLU,,2
+ASLV,S
+ASEL,R,LOC,Z,-0.0001,0.0001
+NSLA,S,1
+ESLN,S,0
+ESEL,R,TYPE,,1
+TYPE,5
+REAL,5
+MAT,1
+ESURF
+ALLSEL,ALL
+
+FINISH
+
+! ============= 求解 =============
+/SOL
+ANTYPE,STATIC
+NLGEOM,ON
+STABILIZE,CONSTANT,ENERGY,1.0E-4
+AUTOTS,ON
+CNVTOL,F,,0.05,2
+NEQIT,50
+PRED,ON
+
+! 边界条件: 螺栓尾底面固定
+NSEL,S,LOC,Z,-{bolt_h_head}-0.0001,-{bolt_h_head}+0.0001
+D,ALL,ALL,0
+ALLSEL,ALL
+
+! 下板底面只约束 UX, UY (允许 UZ 让预紧力夹紧)
+ASEL,S,LOC,Z,-0.0001,0.0001
+VSEL,S,VOLU,,2
+ASLV,R
+NSLA,S,1
+D,ALL,UX,0
+D,ALL,UY,0
+ALLSEL,ALL
+
+! ============= LS1: 螺栓头顶面施加等效预紧压力 =============
+! 等效压力 = preload / (pi * bolt_r_head^2)
+! 默认值: 18000 / (3.14159 * 0.006 * 0.006) = 1.59e8 Pa
+VSEL,S,VOLU,,3
+ASLV,S
+ASEL,R,LOC,Z,2*{plate_t}+{bolt_h_head}-0.0001,2*{plate_t}+{bolt_h_head}+0.0001
+SFA,ALL,,PRES,{preload}/(3.14159*{bolt_r_head}*{bolt_r_head})
+ALLSEL,ALL
+
+TIME,1.0
+NSUBST,20,100,10
+CNCHECK,DETAIL
+SOLVE
+
+! ============= LS2: 保持预紧 + 上板加剪切推力 =============
+VSEL,S,VOLU,,1
+ASLV,S
+ASEL,R,LOC,X,{plate_l}-0.0001,{plate_l}+0.0001
+SFA,ALL,,PRES,{shear_pres}
+ALLSEL,ALL
+
+TIME,2.0
+NSUBST,30,200,15
+SOLVE
+FINISH
+
+/POST1
+SET,LAST
