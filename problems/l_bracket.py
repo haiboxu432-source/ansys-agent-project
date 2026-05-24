@@ -61,3 +61,38 @@ class LBracket(ProblemTemplate):
 
     def optimizable_params(self) -> Dict[str, tuple]:
         return dict(self._OPTIMIZABLE)
+
+    def detect_features(self, params: dict, result: dict = None) -> list:
+        """阶段 A: 返回本次涉及的特征 ID."""
+        return [
+            "F02_geometric_corner",
+            "F07_constrained_edge",
+            "F09_cantilever_bending",
+            "F10_mesh_adequacy",
+        ]
+    
+    def get_refinement_zones(self, params: dict) -> list:
+        """阶段 B: L 支架拐角加密.
+        
+        几何 (l_bracket.apdl):
+          RECTNG, 0, arm_v_w, 0, arm_v_h    竖直臂
+          RECTNG, 0, arm_h_l, 0, arm_h_w    水平臂
+          AADD, ALL                          L 形
+        内侧拐角实际位置 = (arm_v_w, arm_h_w)
+        """
+        if params.get("_no_refine"):
+            return []
+        
+        # 内侧拐角坐标 (修正版)
+        corner_x = params["arm_v_w"]   # ⭐ 不是 arm_h_l!
+        corner_y = params["arm_h_w"]
+        
+        local_radius = min(params["arm_v_w"], params["arm_h_w"]) * 0.8
+        local_size = params.get("mesh_size", 0.005) / 4.0
+        
+        return [{
+            "type": "corner",
+            "center": (corner_x, corner_y),
+            "radius": local_radius,
+            "local_size": local_size,
+        }]

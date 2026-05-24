@@ -48,6 +48,9 @@ ALLSEL,ALL
 ESIZE,{mesh_size}
 MSHAPE,1,3D
 MSHKEY,0
+! ============= 局部网格加密 (阶段 B 注入, 默认空) =============
+{refinement_commands}
+
 VMESH,ALL
 ALLSEL,ALL
 

@@ -1,0 +1,97 @@
+! ====================================================================
+! Plate Thermal-Structural Coupling Template (Steady-State)
+!
+! 第一个多物理场耦合场景, 使用 SOLID226 耦合场单元
+!   KEYOPT(1)=11 -> Thermal-Structural coupled DOFs (UX UY UZ TEMP)
+!   稳态分析, 一次 SOLVE 同时求解温度场和位移场
+!
+! 几何: 矩形板
+!   X = [0, plate_l]
+!   Y = [0, plate_w]
+!   Z = [0, plate_t]
+!
+! 边界条件:
+!   左面 (X=0): 温度 = temp_hot, 机械全约束 (UX=UY=UZ=0)
+!   右面 (X=plate_l): 温度 = temp_cold, 机械自由
+!   其他面: 热绝缘 (默认), 机械自由
+!
+! 物理:
+!   1. 稳态热传导: 温度从 hot 到 cold 在 X 方向线性梯度
+!   2. 热应变: epsilon_thermal = ALPX * (T - TREF)
+!   3. 左面固定 + hot, 想膨胀但被约束 -> 热应力最大
+!   4. 右面自由 + cold (=TREF), 无热应变, 但仍受 X 方向的力学耦合
+!
+! 占位符:
+!   plate_l, plate_w, plate_t       板长/宽/厚 (米)
+!   e_mod, nu                       弹性模量 (Pa) / 泊松比
+!   alpha                           热膨胀系数 (1/degC)
+!   k_cond                          热导率 (W/m/K)
+!   rho                             密度 (kg/m^3, 稳态可有可无)
+!   c_spec                          比热 (J/kg/K, 稳态可有可无)
+!   t_ref                           参考温度 (degC, 无热应变)
+!   temp_hot                        左面温度 (degC)
+!   temp_cold                       右面温度 (degC)
+!   mesh_size                       网格尺寸 (米)
+! ====================================================================
+
+/CLEAR
+/PREP7
+
+! ============= Element type: coupled-field =============
+! SOLID226 = 20-node coupled-field hexahedral
+! KEYOPT(1)=11 设置为 thermal-structural 耦合
+ET,1,SOLID226
+KEYOPT,1,1,11
+
+! ============= Material =============
+MP,EX,1,{e_mod}
+MP,PRXY,1,{nu}
+MP,ALPX,1,{alpha}
+MP,KXX,1,{k_cond}
+MP,DENS,1,{rho}
+MP,C,1,{c_spec}
+
+! 参考温度: 在此温度下材料无热应变
+TREF,{t_ref}
+
+! ============= Geometry =============
+BLOCK,0,{plate_l},0,{plate_w},0,{plate_t}
+
+! ============= Mesh =============
+ESIZE,{mesh_size}
+TYPE,1
+MAT,1
+MSHAPE,0,3D
+MSHKEY,1
+VMESH,ALL
+ALLSEL,ALL
+
+! ============= Boundary Conditions =============
+! 左面 (X=0): 温度 BC (hot)
+NSEL,S,LOC,X,-0.0001,0.0001
+D,ALL,TEMP,{temp_hot}
+ALLSEL,ALL
+
+! 右面 (X=plate_l): 温度 BC (cold)
+NSEL,S,LOC,X,{plate_l}-0.0001,{plate_l}+0.0001
+D,ALL,TEMP,{temp_cold}
+ALLSEL,ALL
+
+! 左面: 机械全约束 (UX=UY=UZ=0)
+! 注意: 这里是对同一组节点施加 4 个 DOF 约束 (TEMP + UX + UY + UZ)
+NSEL,S,LOC,X,-0.0001,0.0001
+D,ALL,UX,0
+D,ALL,UY,0
+D,ALL,UZ,0
+ALLSEL,ALL
+
+FINISH
+
+! ============= Solve (coupled thermal-structural steady-state) =============
+/SOL
+ANTYPE,STATIC
+SOLVE
+FINISH
+
+/POST1
+SET,LAST

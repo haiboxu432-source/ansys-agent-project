@@ -72,6 +72,9 @@ MAT,1
 MSHAPE,1,3D
 MSHKEY,0
 
+! ============= 局部网格加密 (阶段 B 注入, 默认空) =============
+{refinement_commands}
+
 VSEL,S,VOLU,,1
 VMESH,ALL
 VSEL,S,VOLU,,2

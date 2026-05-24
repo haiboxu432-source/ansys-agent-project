@@ -265,7 +265,39 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
 
     # 用模板的默认参数 + 用户参数合并 (替代原来写死的 DEFAULT_PARAMS)
     params = template.merge_params(args)
+    # ⭐ 阶段 B 新增: 注入局部加密命令 (B-Day 1 总是注入空串)
+    from tools.apdl_generator import build_refinement_commands
+    if hasattr(template, "get_refinement_zones"):
+        zones = template.get_refinement_zones(params)
+    else:
+        zones = []
+    params["refinement_commands"] = build_refinement_commands(zones)
 
+    auto_actions = []
+    for z in zones:
+        if z["type"] == "hole":
+            x_mm = z["center"][0] * 1000
+            y_mm = z["center"][1] * 1000
+            target_mm = z["radius"] / z.get("ratio", 3.0) * 1000
+            auto_actions.append({
+                "type": "mesh_refinement_hole",
+                "feature_id": "F01",
+                "description": f"孔 ({x_mm:.0f}, {y_mm:.0f}) mm 周围启用局部加密",
+                "target_size_mm": round(target_mm, 2),
+                "reason": "F01 圆孔应力集中: 加密以使 Kt 收敛到 Howland 有限宽修正理论值",
+            })
+        elif z["type"] == "corner":
+            x = z["center"][0] * 1000
+            y_or_z = z["center"][1] * 1000
+            axes = z.get("axes", ["X", "Y"])
+            local_size_mm = z["local_size"] * 1000
+            auto_actions.append({
+                "type": "mesh_refinement_corner",
+                "feature_id": "F02",
+                "description": f"拐角 ({axes[0]}={x:.1f}, {axes[1]}={y_or_z:.1f}) mm 周围启用局部加密",
+                "target_size_mm": round(local_size_mm, 2),
+                "reason": "F02 几何拐角应力奇异: 加密以揭示奇异性, 帮助用户判断是否需要加圆角",
+            })
     # 用模板生成 APDL (替代原来写死的 "plate_with_hole")
     apdl_script = template.generate_apdl(params)
 
@@ -289,8 +321,15 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
         )
     except Exception as e:
         print(f"[案例库] 入库失败(不影响仿真): {e}")
+
+    features_detected = []
+    if hasattr(template, "detect_features"):
+        try:
+            features_detected = template.detect_features(params, results)
+        except Exception as e:
+            print(f"[特征识别] detect_features 失败(不影响仿真): {e}")
+
     
-    # 4. 返回 LLM 友好格式(只挑关键信息)
     return {
         "status": "ok",
         "max_von_mises_mpa": round(results["max_von_mises_mpa"], 2),
@@ -301,6 +340,8 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
         },
         "n_nodes": run_result["n_nodes"],
         "params_used": params,
+        "features_detected": features_detected,
+        "auto_actions": auto_actions,    # ⭐ 新增
     }
 
 

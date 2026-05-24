@@ -33,6 +33,8 @@ AADD,ALL
 
 ! 网格
 ESIZE,{mesh_size}
+! ============= 局部网格加密 (阶段 B 注入, 默认空) =============
+{refinement_commands}
 AMESH,ALL
 
 ! ----------- 边界条件 -----------

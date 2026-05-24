@@ -85,3 +85,73 @@ class LBracketOnBase(ProblemTemplate):
 
     def optimizable_params(self) -> Dict[str, tuple]:
         return dict(self._OPTIMIZABLE)
+
+    def detect_features(self, params: dict, result: dict = None) -> list:
+        """阶段 A: 返回本次涉及的特征 ID."""
+        return [
+            "F02_geometric_corner",
+            "F04_frictional_interface",
+            "F07_constrained_edge",
+            "F09_cantilever_bending",
+            "F10_mesh_adequacy",
+        ]
+    
+    def get_refinement_zones(self, params: dict) -> list:
+        """阶段 B: L 支架 + 底板的拐角加密 (3D).
+        
+        几何 (l_bracket_on_base.apdl):
+          V2 水平臂: 顶面 Z = base_t + arm_h_w
+          V3 竖直臂: 左侧 X = (base_l+arm_h_l)/2 - arm_v_w
+        L 内侧拐角是一条沿 Y 方向的线, 关键坐标在 X 和 Z.
+        """
+        if params.get("_no_refine"):
+            return []
+        
+        # 3D 拐角的 X 和 Z 坐标
+        corner_x = (params["base_l"] + params["arm_h_l"]) / 2.0 - params["arm_v_w"]
+        corner_z = params["base_t"] + params["arm_h_w"]
+        
+        local_radius = min(params["arm_v_w"], params["arm_h_w"]) * 0.8
+        local_size = params.get("mesh_size", 0.005) / 4.0
+        
+        return [{
+            "type": "corner",
+            "center": (corner_x, corner_z),   # 注意第二个是 Z 不是 Y!
+            "axes": ["X", "Z"],                # 关键: 告诉生成器用 XZ
+            "radius": local_radius,
+            "local_size": local_size,
+        }]
+    
+    def get_refinement_zones(self, params: dict) -> list:
+        """
+        阶段 B: L 支架 + 底板的拐角加密 (3D, 3 个独立 BLOCK).
+        
+        几何关键 (l_bracket_on_base.apdl):
+          V2 水平臂: X∈[(base_l-arm_h_l)/2, (base_l+arm_h_l)/2]
+                    Z∈[base_t, base_t+arm_h_w]
+          V3 竖直臂: X∈[(base_l+arm_h_l)/2-arm_v_w, (base_l+arm_h_l)/2]
+                    Z∈[base_t+arm_h_w, base_t+arm_h_w+arm_v_h]
+        L 内侧拐角是一条沿 Y 方向的边, 关键坐标:
+          X = (base_l+arm_h_l)/2 - arm_v_w
+          Z = base_t + arm_h_w
+        """
+        if params.get("_no_refine"):
+            return []
+        
+        # 3D 拐角坐标 (X, Z)
+        corner_x = (params["base_l"] + params["arm_h_l"]) / 2.0 - params["arm_v_w"]
+        corner_z = params["base_t"] + params["arm_h_w"]
+        
+        # 加密邻域 = 0.8 × min(臂宽, 臂高)
+        local_radius = min(params["arm_v_w"], params["arm_h_w"]) * 0.8
+        
+        # 目标尺寸 = 全局 mesh / 4 (跟 l_bracket 一致)
+        local_size = params.get("mesh_size", 0.005) / 4.0
+        
+        return [{
+            "type": "corner",
+            "center": (corner_x, corner_z),   # 注意是 X 和 Z, 不是 X 和 Y!
+            "axes": ["X", "Z"],                # ⭐ 关键
+            "radius": local_radius,
+            "local_size": local_size,
+        }]

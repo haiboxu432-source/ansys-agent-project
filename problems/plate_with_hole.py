@@ -46,3 +46,28 @@ class PlateWithHole(ProblemTemplate):
 
     def optimizable_params(self) -> Dict[str, tuple]:
         return dict(self._OPTIMIZABLE)
+
+    def detect_features(self, params: dict, result: dict = None) -> list:
+        """
+        阶段 A: 返回本次仿真涉及的特征 ID 列表.
+        
+        简化实现: 静态返回. 后续阶段可基于 params/result 动态判断.
+        """
+        return [
+            "F01_hole_stress_concentration",
+            "F07_constrained_edge",
+            "F08_thin_plate",
+            "F10_mesh_adequacy",
+        ]
+
+    def get_refinement_zones(self, params: dict) -> list:
+        """阶段 B: 根据特征返回需要加密的区域列表."""
+        # 临时开关: 用户传 _no_refine=True 时关闭加密 (用于对照实验)
+        if params.get("_no_refine"):
+            return []
+        return [{
+            "type": "hole",
+            "center": (params["hole_x"], params["hole_y"]),
+            "radius": params["hole_r"],
+            "ratio": 3.0,
+        }]

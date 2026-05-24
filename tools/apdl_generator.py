@@ -48,6 +48,10 @@ def generate_apdl(template_name: str, params: dict) -> str:
     
     template = template_path.read_text(encoding="utf-8")
     
+    # ⭐ 阶段B 兼容性补丁: 任何调用方没传 refinement_commands 时, 自动补默认空注释
+    params = dict(params)  # 不修改原字典
+    params.setdefault("refinement_commands", "! (无局部加密)")
+
     try:
         apdl_script = template.format(**params)
     except KeyError as e:
@@ -73,3 +77,106 @@ if __name__ == "__main__":
     print("-" * 50)
     print(f"\n总长度: {len(script)} 字符")
     print(f"行数: {len(script.splitlines())}")
+
+# ============================================================
+# 阶段 B: 局部网格加密命令生成器
+# ============================================================
+
+def build_refinement_commands(zones: list) -> str:
+    """
+    根据加密区列表生成 APDL 命令字符串.
+    
+    Parameters
+    ----------
+    zones : list[dict]
+        加密区列表, 每个 dict 形如:
+        {
+            "type": "hole",           # "hole" | "corner" | ...
+            "center": (x, y),         # 对 hole 必填
+            "radius": r,              # 对 hole 必填
+            "ratio": 3.0,             # 加密区域 = radius × ratio (默认 3)
+        }
+    
+    Returns
+    -------
+    str
+        APDL 命令字符串. 若 zones 为空, 返回注释行 "! (无局部加密)"
+    
+    Examples
+    --------
+    >>> build_refinement_commands([])
+    '! (无局部加密)'
+    
+    >>> zones = [{"type": "hole", "center": (0.05, 0.03), "radius": 0.005}]
+    >>> print(build_refinement_commands(zones))
+    ! --- 加密区 1: hole around (0.05, 0.03), r=0.005 ---
+    KSEL, S, LOC, X, 0.04999, 0.05001
+    ...
+    """
+    if not zones:
+        return "! (无局部加密)"
+    
+    lines = []
+    for i, zone in enumerate(zones, 1):
+        ztype = zone.get("type", "unknown")
+        
+        if ztype == "hole":
+            x, y = zone["center"]
+            r = zone["radius"]
+            ratio = zone.get("ratio", 3.0)
+            target_size = r / ratio   # 加密目标尺寸 (= hole_r / 3)
+            tol = r * 0.1             # 选择容差 10%
+            
+            lines.append(f"! --- 加密区 {i}: hole around ({x}, {y}), r={r} ---")
+            # 选中孔的所有弧线 (它们的所有点都在孔的外接矩形内)
+            lines.append(f"LSEL, S, LOC, X, {x - r - tol}, {x + r + tol}")
+            lines.append(f"LSEL, R, LOC, Y, {y - r - tol}, {y + r + tol}")
+            # 设置这些线上的网格尺寸 (覆盖全局 ESIZE)
+            lines.append(f"LESIZE, ALL, {target_size}")
+            lines.append("ALLSEL, ALL")
+            lines.append("")
+        
+        elif ztype == "corner":
+            # ---- L/T 形拐角加密 (用 KSEL + LSLK, 比 LSEL by LOC 更精确) ----
+            x = zone["center"][0]
+            second_coord = zone["center"][1]
+            axes = zone.get("axes", ["X", "Y"])    # 2D 默认 XY, 3D 传 XZ
+            local_size = zone["local_size"]
+            tol = 1e-5                              # 精确定位关键点的容差
+            
+            lines.append(f"! --- 加密区 {i}: corner at {zone['center']}, axes={axes} ---")
+            # 第一步: 精确定位拐角关键点
+            lines.append(f"KSEL, S, LOC, {axes[0]}, {x - tol}, {x + tol}")
+            lines.append(f"KSEL, R, LOC, {axes[1]}, {second_coord - tol}, {second_coord + tol}")
+            # 第二步: 选中与拐角关键点相连的所有线 (LSKEY=0 = 至少一个端点匹配)
+            lines.append("LSLK, S, 0")
+            # 第三步: 给这些线设网格尺寸
+            lines.append(f"LESIZE, ALL, {local_size}")
+            lines.append("ALLSEL, ALL")
+            lines.append("")
+
+        else:
+            lines.append(f"! --- 跳过未知类型加密区: {ztype} ---")
+    
+    return "\n".join(lines)
+
+
+# ============================================================
+# 自检
+# ============================================================
+
+if __name__ == "__main__":
+    # 测试 1: 空 zones
+    print("测试 1: 空 zones")
+    print(build_refinement_commands([]))
+    print()
+    
+    # 测试 2: 一个孔加密
+    print("测试 2: 一个孔加密")
+    zones = [{
+        "type": "hole",
+        "center": (0.05, 0.03),
+        "radius": 0.005,
+        "ratio": 3.0,
+    }]
+    print(build_refinement_commands(zones))
