@@ -51,7 +51,8 @@ if "outputs" not in st.session_state:
     st.session_state.outputs = {}
 if "pending_input" not in st.session_state:
     st.session_state.pending_input = None
-
+if "vision_result" not in st.session_state:
+    st.session_state.vision_result = None
 
 # ============================================================
 # 工具函数
@@ -101,6 +102,111 @@ col_chat, col_output = st.columns([2, 3], gap="medium")
 
 # ===== 左侧: 聊天区 =====
 with col_chat:
+    # ⭐ Stage C: 视觉识别面板
+    with st.expander("📷 从图纸识别 (Stage C)", expanded=False):
+        uploaded_file = st.file_uploader(
+            "上传工程示意图 (PNG / JPG)",
+            type=["png", "jpg", "jpeg"],
+            help="支持简笔工程图、教科书示意图。系统会自动识别几何类型、尺寸、载荷。",
+        )
+        
+        if uploaded_file is not None:
+            # 显示预览
+            st.image(uploaded_file, caption="待识别图片", use_container_width=True)
+            
+            # 识别按钮
+            if st.button("🔍 开始识别", use_container_width=True, type="primary"):
+                # 保存上传图片到临时路径
+                import tempfile
+                tmp_dir = ROOT / "outputs" / "uploaded_images"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                tmp_path = tmp_dir / uploaded_file.name
+                with open(tmp_path, "wb") as f:
+                    f.write(uploaded_file.getbuffer())
+                
+                # 调视觉识别
+                with st.spinner("⏳ Qwen-VL 识别中..."):
+                    try:
+                        from agent.vision_recognizer import VisionRecognizer
+                        recognizer = VisionRecognizer()
+                        result = recognizer.recognize(str(tmp_path))
+                        st.session_state.vision_result = result
+                    except Exception as e:
+                        st.error(f"识别失败: {e}")
+                        st.session_state.vision_result = None
+        
+        # 显示识别结果 + 让用户编辑确认
+        vr = st.session_state.vision_result
+        if vr:
+            st.divider()
+            st.markdown("**🎯 识别结果**")
+            
+            # 置信度提示
+            conf = vr.get("confidence", 0)
+            if conf >= 0.9:
+                st.success(f"置信度: {conf:.0%} - 识别可靠")
+            elif conf >= 0.7:
+                st.warning(f"置信度: {conf:.0%} - 请核对参数")
+            else:
+                st.error(f"置信度: {conf:.0%} - 建议人工检查")
+            
+            # 备注
+            if vr.get("raw_notes"):
+                st.caption(f"备注: {vr['raw_notes']}")
+            
+            # 问题类型 (下拉框)
+            try:
+                from problems.registry import list_templates
+                type_options = [t["name"] for t in list_templates()]
+            except Exception:
+                type_options = ["plate_with_hole", "l_bracket"]
+            
+            current_type = vr.get("problem_type", "unknown")
+            if current_type not in type_options:
+                current_type = type_options[0]
+            
+            picked_type = st.selectbox(
+                "问题类型",
+                type_options,
+                index=type_options.index(current_type),
+                key="vision_picked_type",
+            )
+            
+            # 参数表单 (可编辑)
+            st.markdown("**参数 (可编辑)**")
+            edited_params = {}
+            for k, v in vr.get("params", {}).items():
+                # 数值用 number_input
+                if isinstance(v, (int, float)):
+                    # load_pres 等大数用科学计数法显示
+                    if abs(v) >= 1000:
+                        edited_params[k] = st.number_input(
+                            k, value=float(v), format="%.4e",
+                            key=f"vision_param_{k}",
+                        )
+                    else:
+                        edited_params[k] = st.number_input(
+                            k, value=float(v), format="%.6f",
+                            key=f"vision_param_{k}",
+                        )
+                else:
+                    edited_params[k] = st.text_input(
+                        k, value=str(v), key=f"vision_param_{k}",
+                    )
+            
+            # 确认按钮 → 把参数转成自然语言, 推送到聊天框
+            if st.button("✅ 确认参数并跑仿真", use_container_width=True, type="primary"):
+                # 构造一个自然语言指令, 让现有 LLM agent 接管
+                params_text = ", ".join(f"{k}={v}" for k, v in edited_params.items())
+                instruction = (
+                    f"我从工程图上识别到一个 {picked_type} 类型的问题, "
+                    f"参数如下: {params_text}。"
+                    f"请先调用 select_problem_type('{picked_type}'), "
+                    f"然后用上述参数跑 run_simulation, 并按 Stage A/B 格式输出结果。"
+                )
+                st.session_state.pending_input = instruction
+                st.session_state.vision_result = None   # 清除, 避免重复
+                st.rerun()
     st.subheader("💬 对话")
 
     # 消息历史 (固定高度滚动容器)
