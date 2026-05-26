@@ -1,0 +1,21 @@
+ERROR - pymapdl_global -  __init__ - _launch_mapdl_common - Configuration validation failed with the following errors:
+- Port 50052 is already in use by another MAPDL instance. Please specify a different port or stop the existing instance.
+初始化 Agent...
+正在启动 MAPDL 实例...
+Traceback (most recent call last):
+  File "E:\ansys-agent-project\agent\agent_loop.py", line 241, in <module>
+    agent = SimulationAgent()
+            ^^^^^^^^^^^^^^^^^
+  File "E:\ansys-agent-project\agent\agent_loop.py", line 150, in __init__
+    self.runner = MAPDLRunner()
+                  ^^^^^^^^^^^^^
+  File "E:\ansys-agent-project\tools\mapdl_executor.py", line 20, in __init__
+    self.mapdl = launch_mapdl(exec_file=exec_file)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\miniconda\envs\ansys-agent\Lib\site-packages\ansys\mapdl\core\launcher\__init__.py", line 660, in launch_mapdl
+    config, process_info = _launch_mapdl_common(
+                           ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\miniconda\envs\ansys-agent\Lib\site-packages\ansys\mapdl\core\launcher\__init__.py", line 195, in _launch_mapdl_common
+    raise LaunchError(full_message)
+ansys.mapdl.core.launcher.errors.LaunchError: Configuration validation failed with the following errors:
+- Port 50052 is already in use by another MAPDL instance. Please specify a different port or stop the existing instance.
