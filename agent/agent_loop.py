@@ -21,6 +21,8 @@ from problems.registry import get_template_or_default, list_templates
 
 
 CURRENT_PROBLEM = {"type": "plate_with_hole"}
+# ⭐ B-Day 演示用: UI 可以通过这个全局变量强制关闭自适应加密
+GLOBAL_OVERRIDE = {"no_refine": False}
 # ====================================================================
 # 工具 Schema:告诉 LLM 有什么工具能用
 # ====================================================================
@@ -260,11 +262,15 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
     # # 2. 求解
     # run_result = runner.run_script(apdl_script)
     # problem_type = args.pop("problem_type", None)
+    # ⭐ B-Day 演示用: 如果 UI 设置了强制关闭加密, 注入 _no_refine
+
     problem_type = args.pop("problem_type", None) or CURRENT_PROBLEM["type"]
     template = get_template_or_default(problem_type)
 
     # 用模板的默认参数 + 用户参数合并 (替代原来写死的 DEFAULT_PARAMS)
     params = template.merge_params(args)
+    if GLOBAL_OVERRIDE.get("no_refine"):
+        params["_no_refine"] = True
     # ⭐ 阶段 B 新增: 注入局部加密命令 (B-Day 1 总是注入空串)
     from tools.apdl_generator import build_refinement_commands
     if hasattr(template, "get_refinement_zones"):

@@ -71,3 +71,12 @@ class TPlates(ProblemTemplate):
 
     def optimizable_params(self) -> Dict[str, tuple]:
         return dict(self._OPTIMIZABLE)
+    
+    def detect_features(self, params: dict, result: dict = None) -> list:
+        """阶段 A: 返回本次涉及的特征 ID."""
+        return [
+            "F04_frictional_interface",
+            "F07_constrained_edge",
+            "F08_thin_plate",
+            "F10_mesh_adequacy",
+        ]

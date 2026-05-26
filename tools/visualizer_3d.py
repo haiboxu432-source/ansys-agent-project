@@ -1,8 +1,8 @@
 """
 3D 交互式应力可视化
 
-v3 - 阶段3 hotfix:
-  加入 PLANE183, 修复含孔板 3D 可视化回归。
+v4 - 阶段6 多物理场升级:
+  加入 SOLID226 / SOLID227 (耦合场单元), 修复 plate_thermal 的 3D 可视化。
 """
 from pathlib import Path
 from datetime import datetime
@@ -15,14 +15,20 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 def _get_visualizable_grid(mapdl):
     """只取可视化结构单元的网格 (排除 TARGE170/CONTA174)。
     
-    支持: PLANE183, SOLID185, SOLID186, SOLID187
+    支持:
+      - PLANE183, SOLID185, SOLID186, SOLID187:  纯结构单元
+      - SOLID226, SOLID227:  ⭐ 耦合场单元 (v4 新增)
     """
     mapdl.run("/PREP7")
     mapdl.allsel("ALL")
-    mapdl.esel("S", "ENAME", "", 183)   # ⭐ 含孔板 PLANE183
+    # 结构单元
+    mapdl.esel("S", "ENAME", "", 183)
     mapdl.esel("A", "ENAME", "", 185)
     mapdl.esel("A", "ENAME", "", 186)
     mapdl.esel("A", "ENAME", "", 187)
+    # 耦合场单元 (v4 新增)
+    mapdl.esel("A", "ENAME", "", 226)
+    mapdl.esel("A", "ENAME", "", 227)
     mapdl.nsle("S")
     grid = mapdl.mesh.grid.copy()
     mapdl.allsel("ALL")

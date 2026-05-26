@@ -1,9 +1,92 @@
-.env 
-__pycache__/ 
-*.pyc 
-outputs/ 
-*.rst 
-*.db 
-*.log 
-*.esav 
-*.full 
+# ===== 敏感信息 (绝对不能上传) =====
+.env
+.env.local
+*.key
+secrets/
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ===== Conda / venv =====
+venv/
+env/
+ENV/
+.venv/
+
+# ===== IDE =====
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# ===== ANSYS 中间文件 (运行时生成, 不需要上传) =====
+*.rst
+*.esav
+*.db
+*.dbb
+*.full
+*.log
+*.lock
+*.mntr
+*.err
+*.stat
+*.PCS
+*.cnd
+*.rdb
+*.ldhi
+*.ldpost
+*.r001
+*.r002
+*.r003
+file*.page
+*.rmg
+*.BCS
+*.osav
+
+# ===== Streamlit =====
+.streamlit/secrets.toml
+
+# ===== 项目运行时生成的目录 =====
+outputs/uploaded_images/
+outputs/stress_plot_*.png
+outputs/displacement_*.png
+outputs/stress_3d_*.html
+outputs/iteration_log_*.json
+ansys_workdir/
+ansys_output*.log
+*.tmp
+
+# ===== 备份 =====
+*.bak
+*.backup
+.git_backup/
+*.before_*
+
+# ===== 大文件 / 中间数据 =====
+*.zip
+*.tar.gz
+case_db.json   # 案例库, 数据量大且因用户而异
+
+# ===== 测试输出 =====
+test_vision_recognition.py.log
+.pytest_cache/

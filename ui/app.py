@@ -85,6 +85,17 @@ try:
     )
 
     cols = st.columns([1, 3])
+    with st.expander("🔧 高级选项 ", expanded=False):
+        from agent.agent_loop import GLOBAL_OVERRIDE
+        disable_refine = st.checkbox(
+            "禁用自动加密",
+            value=GLOBAL_OVERRIDE.get("no_refine", False),
+            help="勾选后, 下一次仿真将关闭 F01 孔加密 和 F02 拐角加密. "
+                "用于演示对照实验: 同一问题在『有/无自动加密』下的结果差异.",
+        )
+        GLOBAL_OVERRIDE["no_refine"] = disable_refine
+        if disable_refine:
+            st.warning("⚠️ 当前已禁用自动加密 — 仿真将使用全局均匀网格")
     with cols[0]:
         st.metric("当前问题类型", current_display)
     with cols[1]:
