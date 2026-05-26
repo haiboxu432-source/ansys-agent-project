@@ -1,0 +1,21 @@
+# LLM SDK
+openai>=1.30.0
+python-dotenv>=1.0.0
+
+# ANSYS 接口
+ansys-mapdl-core>=0.68.0
+pyansys>=0.1.0
+
+# 数据处理
+pandas>=2.0.0
+numpy>=1.24.0
+matplotlib>=3.7.0
+
+# 可视化
+plotly>=5.18.0
+
+# Web UI
+streamlit>=1.30.0
+
+# 工具
+Pillow>=10.0.0
