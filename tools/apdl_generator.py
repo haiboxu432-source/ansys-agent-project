@@ -52,6 +52,17 @@ def generate_apdl(template_name: str, params: dict) -> str:
     params = dict(params)  # 不修改原字典
     params.setdefault("refinement_commands", "! (无局部加密)")
 
+    # ★ 几何感知 BC 兼容补丁 (方向一): 模板若含 {bc_*} 占位符但调用方没传,
+    #   自动补"沿用模板写死 BC"的空注释, 保证未迁移的旧模板/调用零改动可跑。
+    #   - {bc_commands} : 单零件单段 BC
+    #   - {bc_prep}     : 装配体 prep7 阶段 BC (约束 + loadstep1)
+    #   - {bc_ls2}      : 装配体 loadstep2 阶段 BC
+    #   - {bbox_probe}  : 包围盒探测 + BC 自检初始化
+    params.setdefault("bbox_probe", "! (未启用几何感知 BC 定位)")
+    params.setdefault("bc_commands", "! (沿用模板内置 BC)")
+    params.setdefault("bc_prep", "! (沿用模板内置 BC: prep 阶段)")
+    params.setdefault("bc_ls2", "! (沿用模板内置 BC: loadstep2 阶段)")
+
     try:
         apdl_script = template.format(**params)
     except KeyError as e:

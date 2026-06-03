@@ -1,92 +1,82 @@
-# ===== 敏感信息 (绝对不能上传) =====
+# ============================================================
+# .gitignore — 智能 ANSYS 仿真 Agent
+# ============================================================
+
+# ===== 密钥 / 环境变量 (绝对不能上传!) =====
 .env
 .env.local
-*.key
-secrets/
 
-# ===== Python =====
+# ===== Python 缓存 =====
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
+*.pyc
+*.pyo
+*.pyd
 *.egg-info/
-.installed.cfg
-*.egg
+.pytest_cache/
 
-# ===== Conda / venv =====
-venv/
-env/
-ENV/
-.venv/
+# ===== 开发过程的临时脚手架 (功能已整合进正式模块, 不上传) =====
+_diag*.py
+_step_step*.py
+_step_auto_bc.py
+_step_plot.py
+_feature_extract.py
+_feature_classify.py
+_probe_env.py
+_test_vision.py
 
-# ===== IDE =====
-.vscode/
-.idea/
-*.swp
-*.swo
-.DS_Store
-
-# ===== ANSYS 中间文件 (运行时生成, 不需要上传) =====
-*.rst
-*.esav
+# ===== ANSYS 求解临时/输出文件 (体积大, 可由代码重新生成) =====
+ansys_output*.log
 *.db
 *.dbb
+*.esav
 *.full
-*.log
-*.lock
-*.mntr
+*.rst
 *.err
-*.stat
-*.PCS
-*.cnd
-*.rdb
-*.ldhi
-*.ldpost
-*.r001
-*.r002
-*.r003
-file*.page
-*.rmg
-*.BCS
-*.osav
+*.out
+*.mntr
+*.lgw
+*.DSP
+*.emat
+*.erot
 
-# ===== Streamlit =====
-.streamlit/secrets.toml
+# ===== CAD / 网格中间产物 (大文件, 可重新生成) =====
+*.cdb
+*.msh
+*.iges
+*.brep
 
-# ===== 项目运行时生成的目录 =====
+# ===== 临时工作目录 =====
+t/
+examples/ansuitmp
+knowledge_base/
+
+# ===== examples 里的 ANSYS 残留 (保留 .py 和 baseline 图, 排除求解文件) =====
+examples/file.*
+examples/plate_baseline.*
+examples/plate_baseline0.*
+examples/plate_baseline1.*
+
+# ===== 输出目录 (云图/3D/上传文件, 体积大且会动态生成) =====
+outputs/*.png
+outputs/*.txt
+outputs/3d/
+outputs/uploaded_cad/
 outputs/uploaded_images/
-outputs/stress_plot_*.png
-outputs/displacement_*.png
-outputs/stress_3d_*.html
-outputs/iteration_log_*.json
-ansys_workdir/
-ansys_output*.log
-*.tmp
 
-# ===== 备份 =====
-*.bak
-*.backup
-.git_backup/
-*.before_*
+# ===== 案例库 (SQLite, 含运行时数据) =====
+knowledge/cases.db
+cases.db
 
-# ===== 大文件 / 中间数据 =====
-*.zip
-*.tar.gz
-case_db.json   # 案例库, 数据量大且因用户而异
+# ===== 根目录的散图 (开发时的临时截图, 不属于源码) =====
+Gemini_Generated_Image_*.png
+image.png
+image-1.png
 
-# ===== 测试输出 =====
-test_vision_recognition.py.log
-.pytest_cache/
+# ===== 目录树快照 (临时生成的, 不必入库) =====
+structure.txt
+
+# ===== IDE / 系统 =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

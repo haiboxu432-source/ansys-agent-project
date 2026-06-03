@@ -3,6 +3,10 @@ Agent 主循环
 """
 import sys
 import json
+import os
+import sys
+import tempfile
+import subprocess
 from pathlib import Path
 
 # 把项目根加入路径
@@ -82,6 +86,24 @@ TOOLS_SCHEMA = [
                     "mesh_size": {
                         "type": "number",
                         "description": "全局网格尺寸(米),默认 0.003"
+                    },
+                    "fix_face": {
+                        "type": "string",
+                        "description": (
+                            "固定约束施加的面 (几何感知 BC)。可选: "
+                            "x_min/x_max/y_min/y_max/z_min/z_max。"
+                            "仅当用户或图纸明确指定了固定位置时才传; "
+                            "不传则用该问题类型的默认固定端。"
+                        )
+                    },
+                    "load_face": {
+                        "type": "string",
+                        "description": (
+                            "载荷施加的面 (几何感知 BC)。可选: "
+                            "x_min/x_max/y_min/y_max/z_min/z_max。"
+                            "仅当用户或图纸明确指定了受载位置时才传; "
+                            "不传则用该问题类型的默认受载端。"
+                        )
                     }
                 },
                 "required": []
@@ -225,6 +247,31 @@ TOOLS_SCHEMA = [
                 "required": ["problem_type"]
             }
         }
+    },
+    {
+    "type": "function",
+    "function": {
+        "name": "run_cad_simulation",
+        "description": (
+            "对真实 CAD 零件(STEP 文件)做结构静力分析。系统会自动: 网格剖分、"
+            "几何特征识别(自动判断哪些孔受载、哪些孔固定)、施加边界条件并自检、"
+            "求解并出应力云图。当用户上传或指定了 .step/.stp 文件并要求分析应力时使用。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "step_path": {
+                    "type": "string",
+                    "description": "STEP 文件的绝对路径 (.step 或 .stp)",
+                },
+                "load_n": {
+                    "type": "number",
+                    "description": "施加在受载孔区的总载荷(牛顿), 默认 10000",
+                },
+            },
+            "required": ["step_path"],
+        },
+    },
     }
 ]
 
@@ -304,6 +351,58 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
                 "target_size_mm": round(local_size_mm, 2),
                 "reason": "F02 几何拐角应力奇异: 加密以揭示奇异性, 帮助用户判断是否需要加圆角",
             })
+
+    # ★ 方向一: 几何感知边界条件注入 (BC 位置自适应包围盒 + 自检)
+    from tools.bc_resolver import (
+        build_bbox_probe, build_bc_check_init, build_bc_commands,
+        build_rigid_body_check,
+    )
+    bc_dim = getattr(template, "bc_dim", "3D")
+    bc_mesh = params.get("mesh_size")
+    bc_zones_flat = []   # 求解后读回自检用; 模板未迁移时保持空
+
+    # 优先用 split (装配体分 loadstep), 否则用单段 (单零件)
+    bc_split = None
+    if hasattr(template, "get_bc_zones_split"):
+        try:
+            bc_split = template.get_bc_zones_split(params)
+        except Exception as e:
+            print(f"[几何感知BC] get_bc_zones_split 失败(回退模板内置BC): {e}")
+            bc_split = None
+
+    if bc_split is not None:
+        # --- 装配体: prep / ls2 两段注入 ---
+        _prep_zones = bc_split.get("prep", [])
+        _ls2_zones = bc_split.get("ls2", [])
+        bc_zones_flat = _prep_zones + _ls2_zones
+        params["bbox_probe"] = "! (探测与自检已并入 bc_prep)"
+        params["bc_prep"] = (
+            build_bbox_probe(bc_dim) + "\n"
+            + build_bc_check_init() + "\n"
+            + build_bc_commands(_prep_zones, dim=bc_dim, mesh_size=bc_mesh)
+            + "\n" + build_rigid_body_check(bc_dim)
+        )
+        params["bc_ls2"] = build_bc_commands(_ls2_zones, dim=bc_dim, mesh_size=bc_mesh)
+    else:
+        _single_zones = None
+        if hasattr(template, "get_bc_zones"):
+            try:
+                _single_zones = template.get_bc_zones(params)
+            except Exception as e:
+                print(f"[几何感知BC] get_bc_zones 失败(回退模板内置BC): {e}")
+                _single_zones = None
+        if _single_zones is not None:
+            # --- 单零件: 单段注入 ---
+            bc_zones_flat = _single_zones
+            params["bbox_probe"] = (
+                build_bbox_probe(bc_dim) + "\n" + build_bc_check_init()
+            )
+            params["bc_commands"] = (
+                build_bc_commands(_single_zones, dim=bc_dim, mesh_size=bc_mesh)
+                + "\n" + build_rigid_body_check(bc_dim)
+            )
+        # else: 模板未迁移 -> generate_apdl 的兼容默认值生效 (沿用写死 BC)
+
     # 用模板生成 APDL (替代原来写死的 "plate_with_hole")
     apdl_script = template.generate_apdl(params)
 
@@ -335,6 +434,15 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
         except Exception as e:
             print(f"[特征识别] detect_features 失败(不影响仿真): {e}")
 
+    # ★ 方向三: 读回边界条件合法性自检 (类比 auto_actions)
+    bc_checks = []
+    if bc_zones_flat:
+        try:
+            from tools.bc_resolver import collect_bc_checks
+            bc_checks = collect_bc_checks(runner.get_mapdl(), bc_zones_flat)
+        except Exception as e:
+            print(f"[几何感知BC] 自检读回失败(不影响仿真): {e}")
+
     
     return {
         "status": "ok",
@@ -348,9 +456,83 @@ def execute_run_simulation(args: dict, runner: MAPDLRunner) -> dict:
         "params_used": params,
         "features_detected": features_detected,
         "auto_actions": auto_actions,    # ⭐ 新增
+        "bc_checks": bc_checks,          # ★ 方向三 新增
     }
 
+def execute_run_cad_simulation(args: dict, runner) -> dict:
+    """
+    LLM 调用 run_cad_simulation 时执行: 在独立子进程中跑真实 CAD 件 (STEP) 仿真,
+    避免 Streamlit 工作线程下 gmsh/mapdl 的信号注册报错。
 
+    runner 参数保留以匹配 dispatcher 签名 (本函数不使用它,
+    因为子进程会自己启动独立 mapdl 实例)。
+    """
+    step_path = args["step_path"]
+    load_n = float(args.get("load_n", 10000.0))
+
+    if not os.path.exists(step_path):
+        return {"status": "error", "message": f"STEP 文件不存在: {step_path}"}
+
+    # 项目根目录 = 本文件(agent/)的上一级
+    here = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(here)
+
+    # 临时结果文件
+    fd, result_json = tempfile.mkstemp(suffix=".json", prefix="cad_result_")
+    os.close(fd)
+
+    try:
+        # 用当前 Python 解释器 (同一 conda 环境) 起独立进程
+        cmd = [
+            sys.executable, "-m", "cad._run_subprocess",
+            step_path, str(load_n), result_json,
+        ]
+        # cwd 设为项目根, 保证子进程能 import cad 包
+        proc = subprocess.run(
+            cmd, cwd=project_root,
+            capture_output=True, text=True,
+            timeout=600,   # 10 分钟超时, 防卡死
+        )
+
+        # 读回结果
+        if os.path.exists(result_json) and os.path.getsize(result_json) > 0:
+            with open(result_json, encoding="utf-8") as f:
+                result = json.load(f)
+        else:
+            # 子进程没写出结果, 把 stderr 带回来便于诊断
+            return {
+                "status": "error",
+                "message": "CAD 子进程未返回结果",
+                "stderr": (proc.stderr or "")[-2000:],
+                "stdout": (proc.stdout or "")[-1000:],
+            }
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "message": "CAD 仿真超时 (>10分钟)"}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "message": f"启动 CAD 子进程失败: {e}"}
+    finally:
+        try:
+            os.remove(result_json)
+        except OSError:
+            pass
+
+    if result.get("status") != "ok":
+        return result
+
+    # 整理成与规则件一致的返回结构
+    return {
+        "status": "ok",
+        "max_von_mises_mpa": result.get("max_von_mises_mpa"),
+        "n_nodes": result.get("n_node"),
+        "n_elem": result.get("n_elem"),
+        "is_cad": True,
+        "bc_plan_summary": result.get("bc_plan_summary"),
+        "bc_checks": result.get("bc_checks"),
+        "stress_png": result.get("stress_png"),
+        "stress_html": result.get("stress_html"),
+    }
 
 
 # ⭐ 新增:生成应力云图
@@ -398,6 +580,7 @@ TOOL_DISPATCHER = {
     "iterate_optimize": execute_iterate_optimize,
     "generate_stress_3d_plot": execute_generate_stress_3d_plot, 
     "select_problem_type": execute_select_problem_type,
+    "run_cad_simulation": execute_run_cad_simulation,   # ⭐ 新增: 真实CAD件
 }
 class SimulationAgent:
     """仿真 Agent,用 LLM 驱动工具完成任务"""

@@ -29,6 +29,9 @@ class PlateWithHole(ProblemTemplate):
         "load_pres": -1.667e7, "mesh_size": 0.003,
     }
 
+    # ★ 几何感知: 2D 平面问题, BC 作用在线上
+    bc_dim = "2D"
+
     # ---- 可优化参数及范围 (与 tools/optimizer.py 的 DEFAULT_PARAM_RANGES 一致) ----
     _OPTIMIZABLE = {
         "hole_r":    (0.002,  0.015),
@@ -71,3 +74,35 @@ class PlateWithHole(ProblemTemplate):
             "radius": params["hole_r"],
             "ratio": 3.0,
         }]
+
+    # ========================================================
+    # ★ 方向一: 几何感知边界条件位置
+    # ========================================================
+    def available_faces(self) -> dict:
+        """含孔板可施加 BC 的语义面 (2D, 沿 X 方向单轴拉伸)."""
+        return {
+            "x_min": "左端 (默认固定端)",
+            "x_max": "右端 (默认受拉端)",
+            "y_min": "下边",
+            "y_max": "上边",
+        }
+
+    def get_bc_zones(self, params: dict) -> list:
+        """
+        ★ 方向一: 返回含孔板的边界条件 token 列表。
+
+        默认行为完全复现原模板写死的 BC (左端固定 + 右端拉力),
+        但现在位置由 x_min/x_max 自适应包围盒, 换板宽也不会错。
+
+        支持用户/LLM 通过参数覆盖施加位置:
+          fix_face  : 固定端的面 (默认 "x_min")
+          load_face : 受载端的面 (默认 "x_max")
+        从而实现"自然语言改变约束/载荷位置"。
+        """
+        fix_face = params.get("fix_face", "x_min")
+        load_face = params.get("load_face", "x_max")
+        return [
+            {"face": fix_face, "type": "fixed", "comp_name": "FIX_END"},
+            {"face": load_face, "type": "pressure",
+             "value": params["load_pres"], "comp_name": "LOAD_END"},
+        ]

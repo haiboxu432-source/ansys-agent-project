@@ -142,12 +142,18 @@ ESURF
 ALLSEL,ALL
 
 ! ---------- 边界条件 ----------
-! 底板底面固定
-NSEL,S,LOC,Z,0
-D,ALL,ALL,0
-ALLSEL,ALL
+! ============= 几何感知 BC 定位: prep 阶段 (方向一) =============
+! 探测包围盒 + 初始化自检标志 (几何/接触建完后)
+{bbox_probe}
+! prep 阶段 BC: 底板底面固定约束 (z_min, VOLU 1)
+! 由 get_bc_zones_split()["prep"] -> build_bc_commands 生成。
+! 注: 未迁移时 generate_apdl 会把它填成"沿用模板内置 BC"注释,
+!     此时必须配合下面被注释掉的写死约束 —— 见 _LEGACY_BC 说明。
+{bc_prep}
 
 ! Loadstep 1 载荷: 水平臂顶面下压 (覆盖整个 V2 顶面)
+! 注: 这是装配体"内部面"载荷 (非包围盒外表面), 几何感知 token
+!     不覆盖此类, 故始终保留模板写死。
 VSEL,S,VOLU,,2
 ASLV,S
 ASEL,R,LOC,Z,{base_t}+{arm_h_w}-1e-5,{base_t}+{arm_h_w}+1e-5
@@ -175,11 +181,10 @@ CNCHECK,DETAIL
 SOLVE
 
 ! ---------- Loadstep 2: 加水平推力, 摩擦力被激活 ----------
-! 在 V3 (竖直臂) 的 +X 面加压力
-VSEL,S,VOLU,,3
-ASLV,S
-ASEL,R,LOC,X,({base_l}+{arm_h_l})/2-1e-5,({base_l}+{arm_h_l})/2+1e-5
-SFA,ALL,,PRES,{load_pres}     ! 正数=向 -X 方向推
+! ============= 几何感知 BC 定位: loadstep2 阶段 (方向一) =============
+! loadstep2 BC: 竖直臂 +X 面推力 (x_max, VOLU 3)
+! 由 get_bc_zones_split()["ls2"] -> build_bc_commands 生成。
+{bc_ls2}
 ALLSEL,ALL
 
 TIME,2.0

@@ -158,7 +158,15 @@ class AgentSession:
         # 其他工具要求 status == "ok"
         if result.get("status") != "ok":
             return
-
+        
+        # ⭐ CAD 仿真结果: 复用规则件的图片/3D 标签页显示
+        if result.get("is_cad"):
+            if result.get("stress_png"):
+                self.last_outputs["stress_png"] = str(result["stress_png"])
+            if result.get("stress_html"):
+                self.last_outputs["stress_3d_html"] = str(result["stress_html"])
+            return
+        
         # 兼容多种 key 名
         def _get_path(d):
             for k in ("path", "file", "filepath", "file_path", "saved_to"):

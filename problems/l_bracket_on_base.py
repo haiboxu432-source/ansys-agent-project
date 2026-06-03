@@ -43,6 +43,9 @@ class LBracketOnBase(ProblemTemplate):
 
     _APDL_TEMPLATE = "l_bracket_on_base"
 
+    # ★ 几何感知: 3D 实体装配体, BC 作用在面上, 需 volu 消歧
+    bc_dim = "3D"
+
     # ---- 默认参数 (SI 单位, 米/帕) ----
     _DEFAULTS = {
         # L 支架几何
@@ -155,3 +158,52 @@ class LBracketOnBase(ProblemTemplate):
             "radius": local_radius,
             "local_size": local_size,
         }]
+
+    # ========================================================
+    # ★ 方向一: 几何感知边界条件位置 (装配体, 分 loadstep)
+    # ========================================================
+    def available_faces(self) -> dict:
+        """
+        L 支架+底板可施加 BC 的语义面 (3D, 需指明零件)。
+
+        装配体里方位有歧义, 故每个面都标注属于哪个零件 (VOLU):
+          VOLU 1 = 底板, VOLU 2 = 水平臂, VOLU 3 = 竖直臂
+        """
+        return {
+            "z_min@V1": "底板底面 (默认固定端)",
+            "x_max@V3": "竖直臂 +X 侧面 (默认水平推力端)",
+            "z_max@V2": "水平臂顶面 (内部预压面, 模板固定不可改)",
+        }
+
+    def get_bc_zones_split(self, params: dict) -> dict:
+        """
+        ★ 方向一: 装配体 BC 按 loadstep 拆分。
+
+        prep : 底板底面固定 (z_min, VOLU 1) —— 自适应包围盒, 换底板厚度
+               也不会错 (原模板写死 NSEL,LOC,Z,0 仅在底板底恰好 Z=0 时对)。
+        ls2  : 竖直臂 +X 面推力 (x_max, VOLU 3)。
+
+        注: loadstep1 的水平臂顶面预压是"内部面"载荷, 不属包围盒外表面,
+            几何感知 token 不覆盖, 仍由模板写死 (见 .apdl 的 clamp_pres 段)。
+
+        ★ 重要: 本方法默认就返回实值 (不返回 None), 因为 .apdl 模板已把
+           写死的固定约束删除、改为 {bc_prep} 占位符。若此处返回 None,
+           装配体将完全无约束而刚体漂移。这是有意的"强制迁移"设计。
+        """
+        # 固定端 / 受载端可被用户覆盖 (但装配体改面需谨慎, 默认不暴露给 LLM)
+        fix_face = params.get("fix_face", "z_min")
+        fix_volu = params.get("fix_volu", 1)
+        load_face = params.get("load_face", "x_max")
+        load_volu = params.get("load_volu", 3)
+
+        return {
+            "prep": [
+                {"face": fix_face, "type": "fixed", "volu": fix_volu,
+                 "comp_name": "BASE_FIX"},
+            ],
+            "ls2": [
+                {"face": load_face, "type": "pressure",
+                 "value": params["load_pres"], "volu": load_volu,
+                 "comp_name": "VARM_PUSH"},
+            ],
+        }

@@ -205,19 +205,112 @@ with col_chat:
                         k, value=str(v), key=f"vision_param_{k}",
                     )
             
+            # ⭐ 方向四: 边界条件位置 (视觉识别)
+            st.markdown("**🛡️ 边界条件位置 (视觉识别)**")
+            from agent.vision_recognizer import VisionRecognizer
+            _bc_params = VisionRecognizer.bc_hints_to_params(vr)   # 安全映射 (低置信自动回退)
+            _hints = vr.get("bc_hints", {}) or {}
+            _bc_conf = vr.get("bc_confidence", 0.0)
+
+            # 面 token -> 中文方位 (展示友好)
+            _face_cn = {
+                "x_min": "左端", "x_max": "右端",
+                "y_min": "下边", "y_max": "上边",
+                "z_min": "底面", "z_max": "顶面",
+            }
+            def _face_label(f):
+                if not f:
+                    return "(未识别)"
+                base = f.split("@")[0]
+                vol = ("，" + f.split("@")[1]) if "@" in f else ""
+                return f"{_face_cn.get(base, base)} ({f}){vol if vol else ''}"
+
+            if _bc_params:
+                # 识别到且置信度达标 -> 显示并将随仿真生效
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.info(f"固定端: {_face_label(_bc_params.get('fix_face'))}")
+                with c2:
+                    st.info(f"受载端: {_face_label(_bc_params.get('load_face'))}")
+                if _hints.get("fix_symbol") or _hints.get("load_symbol"):
+                    st.caption(
+                        f"识别依据: 约束={_hints.get('fix_symbol','-')}; "
+                        f"载荷={_hints.get('load_symbol','-')}"
+                    )
+                st.success(f"BC 位置置信度: {_bc_conf:.0%} — 将按此位置施加约束/载荷")
+            else:
+                # 识别到符号但未透传 (装配体 或 置信度不足)
+                _has_assembly_face = any(
+                    "@" in str(_hints.get(k, "")) for k in ("fix_face", "load_face")
+                )
+                if _has_assembly_face:
+                    # 装配体: VL 认出了符号, 但零件归属由模板写死保证 (避免 volu 猜错)
+                    st.info(
+                        f"固定端: {_face_label(_hints.get('fix_face'))} ｜ "
+                        f"受载端: {_face_label(_hints.get('load_face'))}"
+                    )
+                    if _hints.get("fix_symbol") or _hints.get("load_symbol"):
+                        st.caption(
+                            f"识别依据: 约束={_hints.get('fix_symbol','-')}; "
+                            f"载荷={_hints.get('load_symbol','-')}"
+                        )
+                    st.success(
+                        f"BC 位置置信度: {_bc_conf:.0%} — 装配体的约束/载荷将按"
+                        f"系统的零件归属规则自动施加 (零件编号由模板保证, 不依赖视觉猜测)"
+                    )
+                elif _hints:
+                    st.warning(
+                        f"⚠️ BC 位置置信度 {_bc_conf:.0%} 偏低 (<60%)，"
+                        f"为安全起见将使用模板默认施加位置 (不采用视觉识别的位置)。"
+                    )
+                else:
+                    st.caption("(未识别到约束/载荷符号，使用模板默认施加位置)")
+
             # 确认按钮 → 把参数转成自然语言, 推送到聊天框
             if st.button("✅ 确认参数并跑仿真", use_container_width=True, type="primary"):
-                # 构造一个自然语言指令, 让现有 LLM agent 接管
-                params_text = ", ".join(f"{k}={v}" for k, v in edited_params.items())
+                # ⭐ 方向四: 数值参数 + BC 位置参数 一起带上
+                all_params = {**edited_params, **_bc_params}
+                params_text = ", ".join(f"{k}={v}" for k, v in all_params.items())
+                bc_note = ""
+                if _bc_params:
+                    bc_note = (
+                        f" 其中 fix_face/load_face 是从图纸的约束/载荷符号识别出的"
+                        f"施加位置，请原样传给 run_simulation。"
+                    )
                 instruction = (
                     f"我从工程图上识别到一个 {picked_type} 类型的问题, "
-                    f"参数如下: {params_text}。"
+                    f"参数如下: {params_text}。{bc_note}"
                     f"请先调用 select_problem_type('{picked_type}'), "
                     f"然后用上述参数跑 run_simulation, 并按 Stage A/B 格式输出结果。"
                 )
                 st.session_state.pending_input = instruction
                 st.session_state.vision_result = None   # 清除, 避免重复
                 st.rerun()
+                # ⭐ 真实 CAD 件 (STEP) 上传面板
+    with st.expander("📐 上传 CAD 模型 (STEP)", expanded=False):
+        cad_file = st.file_uploader(
+            "上传 STEP 文件 (.step / .stp)",
+            type=["step", "stp"],
+            help="真实 CAD 零件。系统会自动网格、识别受载/固定孔、求解应力。",
+            key="cad_uploader",
+        )
+        cad_load = st.number_input(
+            "载荷大小 (N, 施加在受载孔区)", value=10000.0, step=1000.0,
+            key="cad_load_n",
+        )
+        if cad_file is not None and st.button("🔧 分析 CAD 模型", use_container_width=True, type="primary"):
+            tmp_dir = ROOT / "outputs" / "uploaded_cad"
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            tmp_path = tmp_dir / cad_file.name
+            with open(tmp_path, "wb") as f:
+                f.write(cad_file.getbuffer())
+            instruction = (
+                f"请分析这个真实 CAD 零件: {tmp_path}, "
+                f"载荷 {cad_load} N。调用 run_cad_simulation 工具, "
+                f"并按数值结果 + 特征识别摘要 + 边界条件自检 的格式输出。"
+            )
+            st.session_state.pending_input = str(instruction)
+            st.rerun()
     st.subheader("💬 对话")
 
     # 消息历史 (固定高度滚动容器)
